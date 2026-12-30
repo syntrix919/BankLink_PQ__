@@ -165,20 +165,24 @@ BankLink-PQ is a research and engineering proof of concept, not a production ban
 
 ---
 
-## ▶️ Run the Prototype (Local Dashboard Demo)
+## ▶️ Run the Prototype — Live Two-Dashboard Demo (Bank A ⇄ Bank B)
 
-Prerequisites: Python 3.12 recommended.
+Prerequisites: Python 3.11+ / 3.12 recommended.
 
 1. `python -m venv .venv` then activate (`.venv\Scripts\Activate.ps1` on Windows, `source .venv/bin/activate` on macOS/Linux)
 2. `pip install -r requirements.txt`
 3. Verify exact crypto profile on YOUR machine first: `python scripts/crypto_capability_probe.py` (need `"exact_profile_ready": true`)
-4. Launch: `python run.py` → open http://127.0.0.1:8000
-5. Demo flow: REQUEST → OFFER → TRANSFER → RECEIPT, then Tamper Lab scenarios (replay, flip_ciphertext, corrupt_signature, tamper_header, non_canonical_json, expired)
-6. Tests (optional): `pip install -r requirements-test.txt` then `python -m pytest tests -q` (Windows import issue: set `PYTHONPATH=src` first)
+4. Launch on the presenter laptop: `python run.py` (local) — or `BANKLINK_HOST=0.0.0.0 python run.py` for the two-laptop demo
+5. Open the dashboards:
+   - **Bank A (sender):** `http://127.0.0.1:8000/bank-a` — or on laptop 2, `http://<presenter-LAN-IP>:8000/bank-a`
+   - **Bank B (receiver):** `http://127.0.0.1:8000/bank-b` — or on laptop 2, `http://<presenter-LAN-IP>:8000/bank-b`
+   - **Observer (presenter sees everything):** `http://127.0.0.1:8000/` — live feed, envelope inspector, Tamper Lab
+6. Demo flow: on Bank A, edit/upload a JSON file → **Send signed REQUEST** → on Bank B, **Verify & issue OFFER** → on Bank A, **Encrypt & send TRANSFER** → Bank B decrypts live and returns a signed **RECEIPT**. Then try Tamper Lab scenarios (replay, flip_ciphertext, corrupt_signature, tamper_header, non_canonical_json, expired) — Bank B must block all of them.
+7. Tests: `pip install -r requirements-test.txt` then `python -m pytest tests -q` (Windows import issue: set `PYTHONPATH=src` first)
 
-Two-laptop mirror demo: on the presenter laptop run `BANKLINK_HOST=0.0.0.0 python run.py`, then open `http://<presenter-LAN-IP>:8000` in a browser on the second laptop (same Wi-Fi/hotspot). This mirrors the single-process simulation dashboard; the real two-device TLS transfer is integration roadmap. See **RUNBOOK.md** for full steps, Vercel notes, and known limitations.
+**How the two-laptop demo works:** one server (presenter laptop, `BANKLINK_HOST=0.0.0.0`) hosts both dashboards; both laptops must be on the same Wi-Fi/hotspot, and Python must be allowed through the firewall. Every message travels as the real signed/hybrid-encrypted envelope (ML-KEM-1024 + X25519 → HKDF-SHA-384 → AES-256-GCM, ML-DSA-87 signatures, RFC 8785 canonical JSON) — the wire format is the inter-bank protocol; only the hosting is single-process. Splitting Bank A and Bank B onto two separate servers with TLS is roadmap work (see Limitations). See **RUNBOOK.md** for full steps and Vercel notes.
 
-Status note (2026-12-28): root `requirements.txt` and Vercel `api/index.py` entrypoint added; `run.py` accepts `BANKLINK_HOST`/`BANKLINK_PORT`; dev-cert generator fixed for fresh clones (committed public certs no longer block key generation). Verify locally with the probe before claiming a working deployment.
+**Vercel:** pushing this repo to GitHub auto-deploys via `vercel.json` + `api/index.py`. The live link serves the same dashboards (`/`, `/bank-a`, `/bank-b` on your `*.vercel.app` URL). State is in-memory — keys/offers/transfers reset on cold start, so treat the Vercel URL as an ephemeral demo. Local run + probe output is the primary prototype proof.
 
 ---
 
