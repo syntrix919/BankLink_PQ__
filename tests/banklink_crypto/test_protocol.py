@@ -21,12 +21,12 @@ PINS = {"bank-a": "1111", "bank-b": "2222", "monitor": "7777"}
 @pytest.fixture(autouse=True)
 def _fresh():
     service.reset()
-    _main.SESSIONS.clear()
+    _main.REVOKED.clear()
     _main.LOGIN_FAILURES.clear()
     _main.RATE_BUCKETS.clear()
     yield
     service.reset()
-    _main.SESSIONS.clear()
+    _main.REVOKED.clear()
     _main.LOGIN_FAILURES.clear()
     _main.RATE_BUCKETS.clear()
 
@@ -172,6 +172,25 @@ def test_auth_required_and_roles_enforced():
     assert client.post("/api/reset", headers=_hdr(client, "bank-a")).status_code == 403
     # Monitor can reset
     assert client.post("/api/reset", headers=_hdr(client, "monitor")).status_code == 200
+
+
+def test_token_survives_server_restart_stateless():
+    """Regression: tokens are HMAC-signed/stateless, so a login issued by one
+    serverless instance (or before a restart) stays valid on any other —
+    this was the 'password vanishing / kicked back to login' bug on Vercel."""
+    client = TestClient(app)
+    hdr = _hdr(client, "bank-a")
+    assert client.get("/api/state", headers=hdr).status_code == 200
+    # Simulate a brand-new server instance: wipe all in-memory auth state.
+    _main.REVOKED.clear()
+    _main.LOGIN_FAILURES.clear()
+    assert client.get("/api/state", headers=hdr).status_code == 200
+    # Logout revokes, and a tampered token is rejected.
+    assert client.post("/api/logout", headers=hdr).status_code == 200
+    assert client.get("/api/state", headers=hdr).status_code == 401
+    _main.REVOKED.clear()
+    tampered = hdr["X-Session-Token"][:-3] + "xyz"
+    assert client.get("/api/state", headers={"X-Session-Token": tampered}).status_code == 401
 
 
 def test_login_rate_limit_after_5_failures():

@@ -38,6 +38,8 @@ API
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import hmac
 import os
 import secrets
@@ -69,9 +71,49 @@ SESSION_TTL_SECONDS = 12 * 3600
 LOGIN_MAX_FAILURES = 5
 LOGIN_WINDOW_SECONDS = 60
 
-SESSIONS: dict[str, dict] = {}          # token -> {role, expires}
+# Stateless HMAC-signed tokens: ANY serverless instance can verify them,
+# so a login never "disappears" when Vercel routes the next request to a
+# different (cold) instance. Secret via env on Vercel
+# (BANKLINK_TOKEN_SECRET); the fallback is a demo-only default.
+TOKEN_SECRET = os.environ.get("BANKLINK_TOKEN_SECRET", "banklink-pq-demo-secret-change-in-production")
+REVOKED: dict[str, float] = {}          # token -> expiry (logout denylist, best-effort)
 LOGIN_FAILURES: dict[str, list[float]] = {}  # ip -> [timestamps]
 RATE_BUCKETS: dict[str, list[float]] = {}    # "bucket:ip" -> [timestamps]
+
+
+def _issue_token(role: str) -> str:
+    exp = int(time.time()) + SESSION_TTL_SECONDS
+    payload = f"{role}.{exp}.{secrets.token_hex(8)}"
+    sig = hmac.new(TOKEN_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    body = base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
+    return f"{body}.{sig}"
+
+
+def _verify_token(token: str) -> str | None:
+    now = time.time()
+    for tok in [t for t, e in REVOKED.items() if e < now]:
+        del REVOKED[tok]
+    if not token or token in REVOKED or "." not in token:
+        return None
+    body, sig = token.rsplit(".", 1)
+    try:
+        payload = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode()
+    except Exception:
+        return None
+    expected = hmac.new(TOKEN_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return None
+    parts = payload.split(".")
+    if len(parts) != 3:
+        return None
+    role, exp_s, _nonce = parts
+    try:
+        exp = int(exp_s)
+    except ValueError:
+        return None
+    if role not in ROLE_PINS or exp < now:
+        return None
+    return role
 
 
 def _rate_limit(request: Request, bucket: str, limit: int, window: int = 60) -> None:
@@ -89,19 +131,8 @@ def _rate_limit(request: Request, bucket: str, limit: int, window: int = 60) -> 
     hits.append(now)
 
 
-def _purge_sessions() -> None:
-    now = time.time()
-    for tok in [t for t, s in SESSIONS.items() if s["expires"] < now]:
-        del SESSIONS[tok]
-
-
 def _role_for_token(request: Request) -> str | None:
-    token = request.headers.get("x-session-token", "")
-    if not token:
-        return None
-    _purge_sessions()
-    entry = SESSIONS.get(token)
-    return entry["role"] if entry else None
+    return _verify_token(request.headers.get("x-session-token", ""))
 
 
 def _require(request: Request, *roles: str) -> str:
@@ -207,9 +238,7 @@ async def login(request: Request) -> dict:
         raise HTTPException(status_code=401,
                             detail={"code": "invalid_pin", "message": "Invalid role or PIN"})
     LOGIN_FAILURES.pop(ip, None)
-    _purge_sessions()
-    token = secrets.token_urlsafe(32)
-    SESSIONS[token] = {"role": role, "expires": now + SESSION_TTL_SECONDS}
+    token = _issue_token(role)
     service.security_event("Login successful", f"Role '{role}' logged in from {ip}")
     return {"token": token, "role": role, "expires_in": SESSION_TTL_SECONDS}
 
@@ -218,7 +247,7 @@ async def login(request: Request) -> dict:
 async def logout(request: Request) -> dict:
     _require(request)
     token = request.headers.get("x-session-token", "")
-    SESSIONS.pop(token, None)
+    REVOKED[token] = time.time() + SESSION_TTL_SECONDS
     return {"status": "logged_out"}
 
 
