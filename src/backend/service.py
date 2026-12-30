@@ -717,6 +717,32 @@ class BankLinkService:
             self.attack_log = self.attack_log[-100:]
         return result
 
+    def network_capture(self) -> dict[str, Any]:
+        """What an external network attacker can observe passing by.
+
+        Metadata + ciphertext prefixes only — never document content.
+        Used by the standalone attacker tool, which has no account in
+        the bank system (attacks come from outside, like real ones).
+        """
+        with self.lock:
+            captures = []
+            for tid, rec in reversed(self.transfers.items()):
+                env = rec["envelope"]
+                header = env["header"]
+                captures.append({
+                    "transfer_id": tid,
+                    "filename": header.get("filename"),
+                    "sender": header.get("sender"),
+                    "receiver": header.get("receiver"),
+                    "created_at": header.get("created_at"),
+                    "expires_at": header.get("expires_at"),
+                    "ciphertext_len": env.get("ciphertext_len"),
+                    "ciphertext_b64_prefix": env["ciphertext_b64"][:96] + "…",
+                    "ml_kem_ciphertext_len": 1568,
+                    "signature_b64_prefix": env["signature_b64"][:64] + "…",
+                })
+            return {"captures": captures, "count": len(captures)}
+
     # ----------------------------------------------------------------- state
     def state(self) -> dict[str, Any]:
         with self.lock:
