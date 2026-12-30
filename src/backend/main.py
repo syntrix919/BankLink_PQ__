@@ -40,6 +40,7 @@ def _dashboard_html() -> str:
 @app.get("/", response_class=HTMLResponse)
 @app.get("/bank-a", response_class=HTMLResponse)
 @app.get("/bank-b", response_class=HTMLResponse)
+@app.get("/attack", response_class=HTMLResponse)
 def dashboard() -> str:
     return _dashboard_html()
 

@@ -25,13 +25,13 @@ python -m pytest tests -q
 ```
 Windows import errors: set PYTHONPATH=src first (`$env:PYTHONPATH="src"`). Record the actual summary line; do not claim counts not seen.
 
-## 3) Two-laptop demo — Bank A dashboard + Bank B dashboard LIVE (available now)
-Presenter laptop runs the server: `BANKLINK_HOST=0.0.0.0 python run.py` (Windows PowerShell: `$env:BANKLINK_HOST="0.0.0.0"; python run.py`). Allow Python through the firewall if prompted.
-- Laptop 1 opens `http://<presenter-LAN-IP>:8000/bank-a`  (Bank A — sender: upload/edit file, Send REQUEST, Encrypt & Send TRANSFER)
-- Laptop 2 opens `http://<presenter-LAN-IP>:8000/bank-b`  (Bank B — receiver: issue OFFER, watch decrypted document + RECEIPT arrive live)
-- Presenter/judge screen opens `http://<presenter-LAN-IP>:8000/` (Observer: live activity feed, envelope inspector, Tamper Lab)
-Both laptops must be on the same Wi-Fi/hotspot. Dashboards poll `/api/state` every ~1.5s, so a step done on one laptop appears on the other within seconds.
-Honest label: one server hosts both bank services (src/backend/service.py); every message crosses as the real ML-DSA-signed, ML-KEM-1024+X25519 hybrid AES-256-GCM envelope. Splitting into two servers/processes with TLS transport (own keys per process, HTTPS between them) is the roadmap — the envelope format does not change. Synthetic data only.
+## 3) Three-laptop demo — Bank A + Bank B + Attacker/Monitor (FINAL setup)
+Presenter laptop runs the server: `BANKLINK_HOST=0.0.0.0 python run.py` (Windows PowerShell: `$env:BANKLINK_HOST="0.0.0.0"; python run.py`). Allow Python through the firewall if prompted. All 3 laptops on the same Wi-Fi/hotspot; find the presenter IP (Windows: `ipconfig`; macOS/Linux: `ip addr`) and open on each laptop:
+- **Laptop 1 — Bank A:** `http://<presenter-IP>:8000/bank-a` → login screen, **PIN 1111** → Bank A dashboard only: paste file content (Ctrl+V into the box) or upload a .json file → Send REQUEST → Encrypt & Send TRANSFER.
+- **Laptop 2 — Bank B:** `http://<presenter-IP>:8000/bank-b` → login screen, **PIN 2222** → Bank B dashboard only: Verify & issue OFFER, decrypted document + RECEIPT appear live.
+- **Laptop 3 — Attacker + Security Monitor:** `http://<presenter-IP>:8000/attack` → top: **Security Monitor** ("Did we catch the hacker?" verdict banner + stats + attack log, live); bottom: **Hacker Attack Simulator** buttons (Sniff → Decrypt → MITM → Fake Bank → Replay). After a transfer from Laptop 1, attack from Laptop 3 and watch the monitor verdict stay green: HACKER CAUGHT & BLOCKED, data leaked 0 times.
+- Presenter/judge screen (optional): `http://<presenter-IP>:8000/` Observer sees everything.
+Dashboards poll `/api/state` every ~1.5s, so a step/attack on one laptop appears on the others within seconds. Logout button on each bank dashboard returns to its login screen.
 
 ## 4) Two-laptop real TLS transfer — Plan B status (roadmap, NOT implemented)
 Not in this repo: there is no src/banklink_transport/ TLS/mTLS server or SQLite custody store in the current tree. Plan B = run Bank A service and Bank B service as separate processes/hosts, each with its own persisted keys, exchanging the same envelopes over TLS 1.3 (optionally mTLS). Do not demo Plan B as completed until wired + tested.

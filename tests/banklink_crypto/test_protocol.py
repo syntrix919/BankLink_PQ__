@@ -126,6 +126,39 @@ def test_hacker_mitm_impersonate_replay_blocked(scenario):
     assert body["stages"] and all(s["result"] == "BLOCKED" for s in body["stages"])
 
 
+def test_attack_log_and_monitor_summary_catch_the_hacker():
+    client = TestClient(app)
+    _run_flow(client)
+    for scenario in ("sniff", "decrypt", "mitm", "impersonate", "replay"):
+        assert client.post(f"/api/attack/{scenario}").status_code == 200
+    state = client.get("/api/state").json()
+    summary = state["attack_summary"]
+    assert summary["attempts"] == 5
+    assert summary["blocked"] == 5
+    assert summary["leaked"] == 0
+    assert summary["data_safe"] is True
+    assert summary["hacker_caught"] is True
+    assert [a["attack"] for a in state["attack_log"]] == [
+        "replay", "impersonate", "mitm", "decrypt", "sniff"]
+
+
+def test_three_laptop_pages_logins_and_monitor_exist():
+    client = TestClient(app)
+    # Laptop 3 page
+    attack_page = client.get("/attack")
+    assert attack_page.status_code == 200
+    for marker in ("Security Monitor", "Did we catch the hacker?",
+                   "Hacker Attack Simulator", "verdictBanner", "attackLog"):
+        assert marker in attack_page.text, marker
+    # Bank login gates on Laptop 1 / Laptop 2 pages
+    for path, pin in (("/bank-a", "1111"), ("/bank-b", "2222")):
+        page = client.get(path)
+        assert page.status_code == 200
+        assert "loginOverlay" in page.text
+        assert pin in page.text
+    assert "Paste your file content here" in client.get("/bank-a").text
+
+
 def test_single_process_ui_pages_and_no_second_laptop_needed():
     """One server / one browser must be enough: all roles served by one app."""
     client = TestClient(app)

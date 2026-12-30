@@ -172,12 +172,13 @@ Prerequisites: Python 3.11+ / 3.12 recommended.
 1. `python -m venv .venv` then activate (`.venv\Scripts\Activate.ps1` on Windows, `source .venv/bin/activate` on macOS/Linux)
 2. `pip install -r requirements.txt`
 3. Verify exact crypto profile on YOUR machine first: `python scripts/crypto_capability_probe.py` (need `"exact_profile_ready": true`)
-4. Launch on the presenter laptop: `python run.py` (local) — or `BANKLINK_HOST=0.0.0.0 python run.py` for the two-laptop demo
-5. Open the dashboards:
-   - **Bank A (sender):** `http://127.0.0.1:8000/bank-a` — or on laptop 2, `http://<presenter-LAN-IP>:8000/bank-a`
-   - **Bank B (receiver):** `http://127.0.0.1:8000/bank-b` — or on laptop 2, `http://<presenter-LAN-IP>:8000/bank-b`
-   - **Observer (presenter sees everything):** `http://127.0.0.1:8000/` — live feed, envelope inspector, Tamper Lab
-6. Demo flow: on Bank A, edit/upload a JSON file → **Send signed REQUEST** → on Bank B, **Verify & issue OFFER** → on Bank A, **Encrypt & send TRANSFER** → Bank B decrypts live and returns a signed **RECEIPT**. Then try Tamper Lab scenarios (replay, flip_ciphertext, corrupt_signature, tamper_header, non_canonical_json, expired) — Bank B must block all of them. **One laptop is enough** (Bank A / Bank B / Observer are tabs on the same page); a second laptop is optional presentation only.
+4. Launch on the presenter laptop: `python run.py` (local) — or `BANKLINK_HOST=0.0.0.0 python run.py` for the three-laptop demo (same Wi-Fi/hotspot on all laptops)
+5. Open the dashboards — **three-laptop setup:**
+   - **Laptop 1 — Bank A:** `http://<presenter-LAN-IP>:8000/bank-a` → login (**PIN 1111**) → Bank A dashboard only. Paste your file content (Ctrl+V) or upload a .json file, then send.
+   - **Laptop 2 — Bank B:** `http://<presenter-LAN-IP>:8000/bank-b` → login (**PIN 2222**) → Bank B dashboard only. Issue the OFFER, watch the decrypted document + RECEIPT arrive live.
+   - **Laptop 3 — Attacker + Security Monitor:** `http://<presenter-LAN-IP>:8000/attack` → Hacker buttons (Sniff / Decrypt / MITM / Fake Bank / Replay) + live verdict: caught & blocked, or data leaked.
+   - **Observer (optional presenter screen):** `http://<presenter-LAN-IP>:8000/` — sees everything.
+6. Demo flow: Laptop 1 (Bank A login) pastes/uploads the file → **Send signed REQUEST** → Laptop 2 (Bank B login) **Verify & issue OFFER** → Laptop 1 **Encrypt & send TRANSFER** → Laptop 2 decrypts live + signed **RECEIPT** → Laptop 3 attacks (Sniff/Decrypt/MITM/Fake Bank/Replay) while its Security Monitor shows the verdict, and Tamper Lab scenarios (replay, flip_ciphertext, corrupt_signature, tamper_header, non_canonical_json, expired) are all blocked.
 
 **🥷 Hacker Attack Simulator (proof of in-transit protection):** after a successful transfer, the Observer's Hacker Lab simulates a network attacker between Bank A and Bank B trying to steal the file: (1) **Sniff** — captures the envelope on the wire (ciphertext + metadata only, document NOT leaked), (2) **Decrypt** — tries attacker's own ML-KEM/X25519 keys and guessed AES keys (all fail: the AES key needs Bank B's ML-KEM-1024 private key), (3) **MITM modify** — altered ciphertext/header is rejected by Bank A's ML-DSA-87 signature and the AES-GCM tag, (4) **Fake Bank** — forged REQUEST/TRANSFER signed with attacker keys are rejected (needs Bank A's real signature), (5) **Replay** — re-sent stolen envelope rejected (one-use transfer). Honest limit: metadata (sender, filename, size, hash) is visible to a network observer — the *document content* is what stays protected.
 7. Tests: `pip install -r requirements-test.txt` then `python -m pytest tests -q` (Windows import issue: set `PYTHONPATH=src` first)

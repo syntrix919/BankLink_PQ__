@@ -61,9 +61,38 @@
   footer{text-align:center;color:#64748b;font-size:12px;padding:16px;line-height:1.6}
   .filebox{border:1px dashed #2b4470;border-radius:10px;padding:12px;margin-top:10px;font-size:13px;color:#a9bdd8}
   input[type=file]{margin-top:8px;color:#e6edf7}
+  .login-overlay{position:fixed;inset:0;background:rgba(3,8,20,.97);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+  .login-card{background:#111c33;border:1px solid #2b4470;border-radius:16px;padding:28px;width:100%;max-width:400px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .login-card h2{font-size:22px;margin:8px 0 4px}
+  .login-card label{text-align:left}
+  .login-card p{color:#a9bdd8;font-size:13px;line-height:1.5}
+  .verdict{border-radius:12px;padding:16px;font-weight:800;font-size:16px;text-align:center;margin-top:12px;line-height:1.5}
+  .v-wait{background:#1e293b;color:#cbd5e1;border:1px solid #334155}
+  .v-safe{background:#052e16;color:#86efac;border:1px solid #16a34a}
+  .v-leak{background:#450a0a;color:#fca5a5;border:1px solid #dc2626}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}
+  .stat{background:#0d1930;border:1px solid #243a63;border-radius:10px;padding:12px;text-align:center}
+  .stat b{font-size:22px;display:block}
+  .stat span{color:#8aa0c2;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
 </style>
 </head>
 <body>
+<!-- Bank login gate: Laptop 1 logs in as Bank A, Laptop 2 as Bank B -->
+<div id="loginOverlay" class="login-overlay" style="display:none">
+  <div class="login-card">
+    <div style="font-size:44px">🏦</div>
+    <h2 id="loginTitle">Bank Login</h2>
+    <p id="loginSub">Login to your bank dashboard</p>
+    <label for="loginId">Institution ID</label>
+    <input type="text" id="loginId" readonly>
+    <label for="loginPin">PIN</label>
+    <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
+    <p class="hint" id="loginHint" style="margin-top:8px"></p>
+    <p id="loginError" style="color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px"></p>
+    <button class="green" style="width:100%;margin-top:6px" onclick="doLogin()">🔐 Login to Dashboard</button>
+    <p class="hint" style="margin-top:10px">Each laptop logs in as its own bank only.</p>
+  </div>
+</div>
 <header>
   <h1>🔐 BankLink-PQ — Live Bank-to-Bank Console</h1>
   <p>Post-quantum secure reconciliation exchange (ML-KEM-1024 · ML-DSA-87 · X25519 · HKDF-SHA-384 · AES-256-GCM · RFC 8785 JCS). Synthetic data only — no real money, no real banks.</p>
@@ -80,6 +109,7 @@
     <button class="tab" data-role="observer" onclick="setRole('observer')">👁 Observer (see everything)</button>
     <button class="tab" data-role="bank-a" onclick="setRole('bank-a')">🏦 Bank A — Sender</button>
     <button class="tab" data-role="bank-b" onclick="setRole('bank-b')">🏦 Bank B — Receiver</button>
+    <button class="tab" data-role="attack" onclick="setRole('attack')">🥷 Attacker + Security Monitor (3rd laptop)</button>
   </div>
 
   <div class="steps">
@@ -94,11 +124,11 @@
   <div class="grid2">
     <!-- BANK A -->
     <section class="card" id="panelA">
-      <h2>🏦 Bank A — Sender Dashboard</h2>
+      <h2>🏦 Bank A — Sender Dashboard <button class="grey small" style="float:right;margin-top:0" onclick="logout('bank-a')">↩ Logout</button></h2>
       <p>Compose or upload a reconciliation JSON file, then send it. Encryption + signing happen here (Bank A side of the protocol).</p>
       <label for="purpose">Purpose</label>
       <input type="text" id="purpose" value="reconciliation-exchange">
-      <label for="doc">Reconciliation document (JSON)</label>
+      <label for="doc">📋 Paste your file content here (Ctrl+V) — reconciliation JSON</label>
       <textarea id="doc" spellcheck="false"></textarea>
       <div class="filebox">
         📎 Upload a .json file instead:
@@ -116,7 +146,7 @@
 
     <!-- BANK B -->
     <section class="card" id="panelB">
-      <h2>🏦 Bank B — Receiver Dashboard</h2>
+      <h2>🏦 Bank B — Receiver Dashboard <button class="grey small" style="float:right;margin-top:0" onclick="logout('bank-b')">↩ Logout</button></h2>
       <p>Verify incoming REQUESTs, issue the one-use OFFER, then receive, decrypt and verify transfers. Decrypted documents appear here live.</p>
       <h3>Incoming requests</h3>
       <div id="inbox"><p class="hint">No requests yet. Bank A must send step 1.</p></div>
@@ -130,12 +160,12 @@
   <!-- OBSERVER / SHARED -->
   <div id="observerPanels">
     <div class="grid2">
-      <section class="card">
-        <h2>📡 Live Activity Feed</h2>
-        <p>Every REQUEST / OFFER / TRANSFER / RECEIPT and tamper attempt, in real time on both laptops.</p>
+    <section class="card" id="feedCard">
+      <h2>📡 Live Activity Feed</h2>
+        <p>Every REQUEST / OFFER / TRANSFER / RECEIPT and attack attempt, live on all laptops.</p>
         <div class="feed" id="feed" style="margin-top:12px"></div>
       </section>
-      <section class="card">
+      <section class="card" id="tamperCard">
         <h2>🧪 Tamper Lab</h2>
         <p>Attack the last successful transfer. Bank B must reject every attempt:</p>
         <div class="rowbtns">
@@ -155,7 +185,22 @@
       </section>
     </div>
 
-    <section class="card">
+    <section class="card" id="monitorCard">
+      <h2>🛡 Security Monitor — Did we catch the hacker? (3rd laptop)</h2>
+      <p>Live verdict from every attack attempt on the network. Green = hacker caught/blocked, data safe. Red = data leaked.</p>
+      <div class="verdict v-wait" id="verdictBanner">⏳ Waiting for a hacker attack… run a transfer, then attack from this laptop.</div>
+      <div class="stats">
+        <div class="stat"><b id="statTransfers">0</b><span>Transfers watched</span></div>
+        <div class="stat"><b id="statAttempts">0</b><span>Attack attempts</span></div>
+        <div class="stat"><b id="statBlocked">0</b><span>Blocked / caught</span></div>
+        <div class="stat"><b id="statLeaked">0</b><span>Times data leaked</span></div>
+        <div class="stat"><b id="statCaught">—</b><span>Hacker caught?</span></div>
+      </div>
+      <h3>🚨 Attack log</h3>
+      <div id="attackLog"><p class="hint">No attacks yet.</p></div>
+    </section>
+
+    <section class="card" id="hackerCard">
       <h2>🥷 Hacker Attack Simulator — “Steal the file from the network”</h2>
       <p><b>Demo story:</b> a hacker sits on the network between Bank A and Bank B and tries to steal the
       reconciliation file <i>while it is transferring</i>. First run a normal transfer (steps 1–4 above),
@@ -181,7 +226,7 @@
       <p class="hint" style="margin-top:10px">Honest note: a network hacker CAN see metadata (who sent, filename, size, timing, document hash). What he cannot get is the document content — amounts/entries stay encrypted (see attack 2). That is the protection BankLink-PQ claims: confidentiality + integrity + authenticity in transit.</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="historyCard">
       <h2>📦 Transfer History &amp; Envelope Inspector</h2>
       <p style="margin-bottom:10px">Ciphertext + signature prefixes are what actually travelled Bank A → Bank B. Plaintext is only visible after Bank B decrypts.</p>
       <div id="history"><p class="hint">No transfers yet.</p></div>
@@ -190,7 +235,7 @@
 </div>
 
 <footer>BankLink-PQ · INNERVE 11.0 Hackathon PoC · Profile BLPQ-local-candidate-1 (local candidate — needs independent crypto review) · Synthetic data only<br>
-Two-laptop demo: Laptop 1 → <code>/bank-a</code> · Laptop 2 → <code>/bank-b</code> · same server URL, both dashboards update live.</footer>
+3-laptop demo (same server URL, all screens update live): Laptop 1 → <code>/bank-a</code> login PIN 1111 · Laptop 2 → <code>/bank-b</code> login PIN 2222 · Laptop 3 → <code>/attack</code> attacker + security monitor.</footer>
 
 <script>
 const DEFAULT_DOC = {
@@ -207,8 +252,9 @@ const DEFAULT_DOC = {
 };
 document.getElementById('doc').value = JSON.stringify(DEFAULT_DOC, null, 2);
 document.getElementById('urlHint').textContent =
-  location.pathname === '/bank-a' ? 'This screen: BANK A (1 laptop is enough — use the tabs)' :
-  location.pathname === '/bank-b' ? 'This screen: BANK B (1 laptop is enough — use the tabs)' : 'Observer — 1 laptop: use the tabs above · 2nd laptop optional for drama';
+  location.pathname === '/bank-a' ? 'LAPTOP 1 — Bank A dashboard (login PIN 1111)' :
+  location.pathname === '/bank-b' ? 'LAPTOP 2 — Bank B dashboard (login PIN 2222)' :
+  location.pathname === '/attack' ? 'LAPTOP 3 — Attacker + Security Monitor' : 'Observer — Laptop 1: /bank-a · Laptop 2: /bank-b · Laptop 3: /attack';
 
 let ROLE = 'observer';
 let currentFilename = 'reconciliation.json';
@@ -217,12 +263,62 @@ let lastState = null;
 function setRole(r){
   ROLE = r;
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.role===r));
-  document.getElementById('panelA').classList.toggle('hidden-panel', r==='bank-b');
-  document.getElementById('panelB').classList.toggle('hidden-panel', r==='bank-a');
-  document.getElementById('observerPanels').style.display = (r==='observer') ? '' : 'none';
+  document.getElementById('panelA').classList.toggle('hidden-panel', r==='bank-b' || r==='attack');
+  document.getElementById('panelB').classList.toggle('hidden-panel', r==='bank-a' || r==='attack');
+  document.getElementById('observerPanels').style.display = (r==='observer' || r==='attack') ? '' : 'none';
+  // 3rd-laptop (attack) view focuses on Monitor + Hacker, hides the rest
+  ['tamperCard','historyCard','feedCard'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.style.display = (r==='attack') ? 'none' : '';
+  });
+  applyLoginGate(r);
 }
+
+/* ---- Bank login: Laptop 1 = Bank A (PIN 1111), Laptop 2 = Bank B (PIN 2222) ---- */
+const DEMO_PINS = {'bank-a':'1111', 'bank-b':'2222'};
+let LOGIN_ROLE = null;
+function _store(k,v){
+  try{
+    if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v);
+  }catch(e){ /* storage unavailable: gate simply re-asks after refresh */ }
+}
+function _read(k){
+  try{ return sessionStorage.getItem(k); }catch(e){ return null; }
+}
+function applyLoginGate(r){
+  const ov=document.getElementById('loginOverlay');
+  if(r!=='bank-a' && r!=='bank-b'){ ov.style.display='none'; LOGIN_ROLE=null; return; }
+  LOGIN_ROLE=r;
+  if(_read('bl_login_'+r)==='1'){ ov.style.display='none'; return; }
+  document.getElementById('loginTitle').textContent = (r==='bank-a' ? '🏦 Bank A Login' : '🏦 Bank B Login');
+  document.getElementById('loginSub').textContent = 'Login to your bank dashboard — ' + r;
+  document.getElementById('loginId').value = r;
+  document.getElementById('loginHint').textContent = 'Demo PIN for ' + r + ': ' + DEMO_PINS[r];
+  document.getElementById('loginPin').value = '';
+  document.getElementById('loginError').textContent = '';
+  ov.style.display='flex';
+  setTimeout(()=>document.getElementById('loginPin').focus(), 60);
+}
+function doLogin(){
+  const r = LOGIN_ROLE || ROLE;
+  const pin = document.getElementById('loginPin').value.trim();
+  if((r==='bank-a' || r==='bank-b') && pin===DEMO_PINS[r]){
+    _store('bl_login_'+r, '1');
+    document.getElementById('loginOverlay').style.display='none';
+    showResult('ok', '🔐 Logged in as <b>'+escapeHtml(r)+'</b>. This dashboard is your bank only — ' +
+      (r==='bank-a' ? 'paste/upload the reconciliation file and send it.' : 'watch for incoming requests on this laptop.'));
+  } else {
+    document.getElementById('loginError').textContent = '❌ Wrong PIN — check the demo PIN shown above.';
+  }
+}
+function logout(role){
+  _store('bl_login_'+role, null);
+  setRole(role);
+}
+
 if(location.pathname==='/bank-a') setRole('bank-a');
 else if(location.pathname==='/bank-b') setRole('bank-b');
+else if(location.pathname==='/attack') setRole('attack');
 else setRole('observer');
 
 document.getElementById('fileInput').addEventListener('change', async (e)=>{
@@ -357,8 +453,44 @@ function bankKeysText(bank, name){
     +'X25519       '+x.fingerprint+'\n             pubkey: '+x.public_key_b64;
 }
 
+function renderMonitor(state){
+  const sum = state.attack_summary || {transfers:0, attempts:0, blocked:0, leaked:0, hacker_caught:false};
+  const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
+  set('statTransfers', sum.transfers);
+  set('statAttempts', sum.attempts);
+  set('statBlocked', sum.blocked);
+  set('statLeaked', sum.leaked);
+  set('statCaught', sum.attempts===0 ? '—' : (sum.leaked>0 ? 'NO ⚠' : 'YES ✓'));
+  const banner=document.getElementById('verdictBanner');
+  if(banner){
+    if(sum.attempts===0){
+      banner.className='verdict v-wait';
+      banner.textContent='⏳ Waiting for a hacker attack… run a transfer, then attack from this laptop.';
+    } else if(sum.leaked>0){
+      banner.className='verdict v-leak';
+      banner.textContent='⚠ DATA LEAKED — the hacker got the document in '+sum.leaked+' attempt(s). See attack log below.';
+    } else {
+      banner.className='verdict v-safe';
+      banner.textContent='🛡 HACKER CAUGHT & BLOCKED — '+sum.blocked+'/'+sum.attempts+' attacks failed · Data leaked: 0 times · BankLink-PQ protected the transfer';
+    }
+  }
+  const log=document.getElementById('attackLog');
+  if(log){
+    const items = state.attack_log || [];
+    log.innerHTML = items.length ? items.map(a=>{
+      const pill = a.leaked
+        ? '<span class="pill bad">DATA LEAKED ⚠</span>'
+        : '<span class="pill ok">BLOCKED ✓</span>';
+      return '<div class="ev attack" style="margin-bottom:8px"><b>'+escapeHtml(a.title)+'</b> '+pill
+        +'<small>#'+a.seq+' · '+escapeHtml(a.ts)+' · attack: '+escapeHtml(a.attack)+'</small>'
+        +'<p>'+escapeHtml(a.detail||'')+'</p></div>';
+    }).join('') : '<p class="hint">No attacks yet.</p>';
+  }
+}
+
 function render(state){
   lastState = state;
+  renderMonitor(state);
   const reqs = state.requests||[], offs = state.offers||[], txs = state.transfers||[];
   const latestTx = txs[0];
   const pendingOffer = offs.find(o=>o.status==='pending');

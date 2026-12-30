@@ -63,6 +63,7 @@ class BankLinkService:
         self.offers: dict[str, dict[str, Any]] = {}
         self.transfers: dict[str, dict[str, Any]] = {}
         self.events: list[dict[str, Any]] = []
+        self.attack_log: list[dict[str, Any]] = []
         self.seen_transfer_ids: set[str] = set()
         self._event("system", "BankLink-PQ service started",
                     "ML-KEM-1024 + ML-DSA-87 + X25519 keys generated for Bank A and Bank B")
@@ -677,7 +678,22 @@ class BankLinkService:
         fn = handlers.get(scenario)
         if not fn:
             raise ProtocolError("unknown_attack", f"Unknown attack: {scenario}", 404)
-        return fn()
+        result = fn()
+        with self.lock:
+            self.attack_log.append({
+                "seq": len(self.attack_log) + 1,
+                "ts": _iso(_now()),
+                "attack": scenario,
+                "title": result.get("title", scenario),
+                "detail": result.get("detail", ""),
+                "blocked": bool(result.get("blocked")),
+                "protected": bool(result.get("protected", result.get("blocked"))),
+                "leaked": bool(result.get("document_leaked", False)
+                               or result.get("document_recovered", False)),
+                "transfer_id": result.get("transfer_id"),
+            })
+            self.attack_log = self.attack_log[-100:]
+        return result
 
     # ----------------------------------------------------------------- state
     def state(self) -> dict[str, Any]:
@@ -705,6 +721,16 @@ class BankLinkService:
                     "receipt_status": (rec["receipt"] or {}).get("status"),
                     "receipt_id": (rec["receipt"] or {}).get("receipt_id"),
                 })
+            blocked_n = sum(1 for a in self.attack_log if a["blocked"] or a["protected"])
+            leaked_n = sum(1 for a in self.attack_log if a["leaked"])
+            attack_summary = {
+                "transfers": len(self.transfers),
+                "attempts": len(self.attack_log),
+                "blocked": blocked_n,
+                "leaked": leaked_n,
+                "data_safe": leaked_n == 0,
+                "hacker_caught": len(self.attack_log) > 0 and leaked_n == 0,
+            }
             return {
                 "started_at": self.started_at,
                 "profile": PROFILE,
@@ -721,6 +747,8 @@ class BankLinkService:
                     "offers": len(self.offers),
                     "transfers": len(self.transfers),
                 },
+                "attack_log": list(reversed(self.attack_log)),
+                "attack_summary": attack_summary,
             }
 
     def reset(self) -> dict[str, Any]:
