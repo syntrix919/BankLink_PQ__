@@ -3,192 +3,283 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BankLink-PQ — Bank A ⇄ Bank B Live Console</title>
+<title>BankLink-PQ — Post-Quantum Bank-to-Bank Exchange</title>
 <style>
+  :root{
+    --bg:#070d1a; --panel:#0e1626; --panel2:#0a1220; --border:#1d2b45; --border2:#26395e;
+    --text:#e8eef8; --muted:#93a7c4; --faint:#5f7495;
+    --blue:#3b82f6; --blue-d:#2563eb; --green:#22c55e; --green-d:#16a34a;
+    --red:#ef4444; --red-d:#b91c1c; --amber:#f59e0b; --purple:#a855f7; --purple-d:#9333ea;
+  }
   *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0b1220;color:#e6edf7;min-height:100vh}
-  header{background:linear-gradient(135deg,#0f2a5c,#123a7a);padding:22px 24px;border-bottom:1px solid #1e3a5f;position:sticky;top:0;z-index:5}
-  header h1{font-size:24px}
-  header p{opacity:.85;margin-top:4px;font-size:13px;max-width:900px;line-height:1.5}
-  .badges{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
-  .badge{display:inline-block;font-size:12px;padding:4px 10px;border-radius:999px;font-weight:700;background:#334155;color:#cbd5e1}
-  .badge.ok{background:#16a34a;color:#fff}.badge.bad{background:#dc2626;color:#fff}.badge.live{background:#0284c7;color:#fff}
-  .wrap{max-width:1240px;margin:0 auto;padding:20px 16px 40px}
-  .tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
-  .tab{padding:9px 16px;border-radius:8px;border:1px solid #2b4470;background:#111c33;color:#cbd5e1;cursor:pointer;font-weight:700;font-size:14px}
-  .tab.active{background:#2563eb;color:#fff;border-color:#2563eb}
-  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px}
-  .step{background:#111c33;border:1px solid #22365e;border-radius:12px;padding:14px;opacity:.55}
-  .step.done{opacity:1;border-color:#16a34a}
-  .step.active{opacity:1;border-color:#2563eb;box-shadow:0 0 0 1px #2563eb}
-  .step b{font-size:15px}
-  .step span{display:block;color:#8aa0c2;font-size:12px;margin-top:5px;line-height:1.5;word-break:break-all}
-  .num{display:inline-flex;width:26px;height:26px;border-radius:50%;background:#2563eb;align-items:center;justify-content:center;font-weight:800;margin-bottom:8px;font-size:13px}
-  .step.done .num{background:#16a34a}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  @media(max-width:900px){.grid2{grid-template-columns:1fr}}
-  .card{background:#111c33;border:1px solid #22365e;border-radius:14px;padding:18px;margin-bottom:16px}
-  .card h2{font-size:17px;margin-bottom:6px}
-  .card h3{font-size:14px;margin:14px 0 6px}
-  .card p,.hint{color:#a9bdd8;line-height:1.55;font-size:13px}
-  label{display:block;font-size:12px;font-weight:700;color:#8aa0c2;margin:12px 0 5px;text-transform:uppercase;letter-spacing:.04em}
-  input[type=text],textarea,select{width:100%;background:#0a1526;border:1px solid #2b4470;color:#e6edf7;border-radius:8px;padding:9px 10px;font-size:13px}
-  textarea{min-height:150px;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.5}
-  button{background:#2563eb;color:#fff;border:0;padding:10px 16px;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;margin-top:12px}
-  button:hover:not(:disabled){background:#1d4ed8}
-  button:disabled{opacity:.4;cursor:not-allowed}
-  button.green{background:#16a34a}button.green:hover:not(:disabled){background:#15803d}
-  button.red{background:#b91c1c}button.red:hover:not(:disabled){background:#991b1b}
-  button.grey{background:#334155}button.grey:hover:not(:disabled){background:#475569}
-  button.small{padding:6px 10px;font-size:12px;margin-top:6px}
-  .rowbtns{display:flex;gap:8px;flex-wrap:wrap}
-  code{background:#0a1526;padding:2px 6px;border-radius:6px;font-size:11px;word-break:break-all}
-  pre{background:#0a1526;border:1px solid #22365e;border-radius:10px;padding:12px;font-size:12px;line-height:1.55;overflow:auto;max-height:320px;white-space:pre-wrap;word-break:break-word}
-  .feed{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto}
-  .ev{background:#0d1930;border:1px solid #243a63;border-left:4px solid #2563eb;border-radius:8px;padding:10px 12px}
-  .ev.receipt{border-left-color:#16a34a}.ev.rejected{border-left-color:#dc2626}.ev.tamper{border-left-color:#f59e0b}.ev.attack{border-left-color:#a855f7}
-  .ev b{font-size:13px}.ev small{color:#64748b;display:block;margin-top:2px}
-  .ev p{color:#a9bdd8;font-size:12px;margin-top:4px;line-height:1.5}
-  table{width:100%;border-collapse:collapse;font-size:12px}
-  th,td{text-align:left;padding:8px;border-bottom:1px solid #22365e;vertical-align:top}
-  th{color:#8aa0c2;text-transform:uppercase;font-size:11px;letter-spacing:.04em}
-  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#334155}
-  .pill.ok{background:#14532d;color:#86efac}.pill.wait{background:#7c2d12;color:#fdba74}.pill.bad{background:#450a0a;color:#fca5a5}
-  .result{margin-top:12px;border-radius:10px;padding:12px;font-size:13px;line-height:1.6;display:none}
+  html{scroll-behavior:smooth}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;background:
+    radial-gradient(1100px 500px at 50% -10%,#12264a 0%,transparent 60%),var(--bg);color:var(--text);min-height:100vh}
+  ::selection{background:#2563eb66}
+  button{font-family:inherit}
+  button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+  /* ---------- top bar ---------- */
+  header.topbar{background:linear-gradient(180deg,#0d1d38,#0a1528);border-bottom:1px solid var(--border);
+    padding:16px 24px;position:sticky;top:0;z-index:20;backdrop-filter:blur(8px)}
+  .topbar-in{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:14px;min-width:0}
+  .logo{width:46px;height:46px;border-radius:12px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    font-size:23px;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 6px 18px rgba(37,99,235,.45)}
+  .brand h1{font-size:21px;letter-spacing:.01em;line-height:1.15}
+  .brand p{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .topbar-right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:999px;
+    background:#16263f;color:#b9cbe4;border:1px solid var(--border2);white-space:nowrap}
+  .pill.ok{background:#07301b;color:#7ee2a8;border-color:#166534}
+  .pill.bad{background:#3d0a0a;color:#fca5a5;border-color:#991b1b}
+  .pill.live{background:#082f4d;color:#7dd3fc;border-color:#075985}
+  .pill.demo{background:#2a2003;color:#fcd34d;border-color:#92600a}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.off{background:var(--red);box-shadow:0 0 8px var(--red)}
+
+  .wrap{max-width:1280px;margin:0 auto;padding:22px 18px 48px}
+
+  /* ---------- view switcher ---------- */
+  nav.tabs{display:flex;gap:6px;flex-wrap:wrap;background:#0a1424;border:1px solid var(--border);
+    border-radius:12px;padding:5px;margin-bottom:20px}
+  .tab{flex:1 1 auto;padding:10px 14px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);
+    cursor:pointer;font-weight:700;font-size:13.5px;transition:all .15s;white-space:nowrap}
+  .tab:hover{color:var(--text);background:#12233f}
+  .tab.active{background:linear-gradient(180deg,#2f6fed,#2563eb);color:#fff;border-color:#3b82f6;box-shadow:0 4px 14px rgba(37,99,235,.35)}
+  .tab.attack-tab.active{background:linear-gradient(180deg,#b04df0,#9333ea);border-color:#a855f7;box-shadow:0 4px 14px rgba(147,51,234,.4)}
+
+  /* ---------- stepper ---------- */
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+  @media(max-width:900px){.steps{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:520px){.steps{grid-template-columns:1fr}}
+  .step{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;opacity:.5;transition:all .25s}
+  .step.done{opacity:1;border-color:#166534}
+  .step.active{opacity:1;border-color:var(--blue);box-shadow:0 0 0 1px var(--blue),0 8px 24px rgba(37,99,235,.18)}
+  .step .num{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#1e3a5f;color:#bfdbfe;
+    align-items:center;justify-content:center;font-weight:800;font-size:13px;margin-bottom:10px}
+  .step.done .num{background:var(--green-d);color:#fff}
+  .step.active .num{background:var(--blue-d);color:#fff}
+  .step b{font-size:14.5px;letter-spacing:.06em}
+  .step span{display:block;color:var(--faint);font-size:12px;margin-top:5px;line-height:1.5;word-break:break-all}
+
+  /* ---------- cards ---------- */
+  .card{background:linear-gradient(180deg,#101b30,#0d1626);border:1px solid var(--border);border-radius:16px;
+    padding:22px;margin-bottom:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .card-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}
+  .card-head .icon{width:38px;height:38px;border-radius:10px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    font-size:19px;background:#16294a;border:1px solid var(--border2)}
+  .card-head h2{font-size:17px;line-height:1.3}
+  .card-head p{color:var(--muted);font-size:12.5px;margin-top:3px;line-height:1.5}
+  .card h3{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:20px 0 8px}
+  .hint{color:var(--muted);font-size:12.5px;line-height:1.6}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:960px){.grid2{grid-template-columns:1fr}}
+  .hidden-panel{display:none!important}
+
+  /* ---------- forms & buttons ---------- */
+  label{display:block;font-size:11px;font-weight:800;color:var(--faint);margin:16px 0 6px;text-transform:uppercase;letter-spacing:.07em}
+  input[type=text],input[type=password],textarea,select{width:100%;background:var(--panel2);border:1px solid var(--border2);
+    color:var(--text);border-radius:10px;padding:11px 12px;font-size:13.5px;transition:border-color .15s}
+  input:focus,textarea:focus{border-color:var(--blue)}
+  textarea{min-height:160px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.55;font-size:12.5px}
+  button.btn{background:linear-gradient(180deg,#2f6fed,#2563eb);color:#fff;border:1px solid #3b82f6;padding:11px 18px;border-radius:10px;
+    font-weight:700;cursor:pointer;font-size:14px;margin-top:14px;box-shadow:0 4px 14px rgba(37,99,235,.3);transition:all .15s}
+  button.btn:hover:not(:disabled){filter:brightness(1.12)}
+  button.btn:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
+  button.btn.green{background:linear-gradient(180deg,#1db954,#16a34a);border-color:#22c55e;box-shadow:0 4px 14px rgba(34,197,94,.25)}
+  button.btn.red{background:linear-gradient(180deg,#d92d2d,#b91c1c);border-color:#ef4444}
+  button.btn.purple{background:linear-gradient(180deg,#b04df0,#9333ea);border-color:#a855f7;box-shadow:0 4px 14px rgba(147,51,234,.3)}
+  button.btn.grey{background:#1e2c47;border-color:var(--border2);box-shadow:none;color:#c7d6ee}
+  button.btn.small{padding:7px 12px;font-size:12.5px;margin-top:0}
+  .rowbtns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .filebox{border:1.5px dashed var(--border2);border-radius:12px;padding:14px;margin-top:12px;font-size:13px;color:var(--muted);background:#0a1322}
+  .filebox input[type=file]{margin-top:8px;color:var(--text);font-size:13px;max-width:100%}
+  code{background:#0a1526;border:1px solid #1b2c4b;padding:2px 6px;border-radius:6px;font-size:11px;word-break:break-all}
+  pre{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:12px;line-height:1.6;
+    overflow:auto;max-height:340px;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+  /* ---------- terminal (hacker view) ---------- */
+  .terminal-head{display:flex;align-items:center;gap:7px;background:#131c2e;border:1px solid var(--border);border-bottom:none;
+    border-radius:12px 12px 0 0;padding:10px 14px;font-size:12px;color:var(--muted);margin-top:18px;
+    font-family:ui-monospace,Menlo,Consolas,monospace}
+  .terminal-head i{width:10px;height:10px;border-radius:50%;display:inline-block}
+  pre.terminal{background:#050a12;border:1px solid var(--border);border-radius:0 0 12px 12px;max-height:380px;color:#9fd8a8}
+
+  /* ---------- feed / logs ---------- */
+  .feed{display:flex;flex-direction:column;gap:8px;max-height:440px;overflow:auto;padding-right:2px}
+  .ev{background:#0c1626;border:1px solid #1c2c4a;border-left:4px solid var(--blue);border-radius:10px;padding:11px 13px}
+  .ev.receipt{border-left-color:var(--green)} .ev.rejected{border-left-color:var(--red)}
+  .ev.tamper{border-left-color:var(--amber)} .ev.attack{border-left-color:var(--purple)}
+  .ev b{font-size:13px}
+  .ev small{color:var(--faint);display:block;margin-top:2px;font-size:11px}
+  .ev p{color:var(--muted);font-size:12px;margin-top:4px;line-height:1.55}
+
+  /* ---------- tables & pills ---------- */
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{color:var(--faint);text-transform:uppercase;font-size:10.5px;letter-spacing:.07em}
+  td{color:#c9d8ee}
+  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#1e2c47;color:#b9cbe4;border:1px solid var(--border2)}
+  .tag.ok{background:#07301b;color:#7ee2a8;border-color:#166534}
+  .tag.wait{background:#3a2104;color:#fcd34d;border-color:#92600a}
+  .tag.bad{background:#3d0a0a;color:#fca5a5;border-color:#991b1b}
+
+  /* ---------- results / verdict ---------- */
+  .result{margin:0 0 18px;border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.65;display:none}
   .result.ok{display:block;background:#052e16;border:1px solid #166534;color:#bbf7d0}
   .result.err{display:block;background:#450a0a;border:1px solid #991b1b;color:#fecaca}
-  .hidden-panel{display:none!important}
-  footer{text-align:center;color:#64748b;font-size:12px;padding:16px;line-height:1.6}
-  .filebox{border:1px dashed #2b4470;border-radius:10px;padding:12px;margin-top:10px;font-size:13px;color:#a9bdd8}
-  input[type=file]{margin-top:8px;color:#e6edf7}
-  .login-overlay{position:fixed;inset:0;background:rgba(3,8,20,.97);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
-  .login-card{background:#111c33;border:1px solid #2b4470;border-radius:16px;padding:28px;width:100%;max-width:400px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
-  .login-card h2{font-size:22px;margin:8px 0 4px}
+  .result:not(:empty).ok,.result:not(:empty).err{display:block}
+  .verdict{border-radius:14px;padding:20px;font-weight:800;font-size:16.5px;text-align:center;margin-top:14px;line-height:1.55}
+  .v-wait{background:#111c2e;color:#cbd5e1;border:1px solid var(--border2)}
+  .v-safe{background:linear-gradient(180deg,#07301b,#052e16);color:#86efac;border:1px solid var(--green-d);box-shadow:0 0 0 1px #14532d,0 10px 30px rgba(34,197,94,.15)}
+  .v-leak{background:#450a0a;color:#fca5a5;border:1px solid var(--red)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:16px}
+  .stat{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:16px 12px;text-align:center}
+  .stat b{font-size:24px;display:block;line-height:1.2;font-variant-numeric:tabular-nums}
+  .stat span{color:var(--faint);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+
+  /* ---------- attack rows ---------- */
+  .attack-row{display:flex;gap:14px;align-items:center;background:#0c1626;border:1px solid #1c2c4a;border-radius:12px;padding:12px 14px;margin-top:10px}
+  .attack-row b{font-size:13.5px}
+  .attack-row span{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .attack-row button.btn{margin-top:0;flex:0 0 auto;min-width:118px}
+
+  /* ---------- login ---------- */
+  .login-overlay{position:fixed;inset:0;background:rgba(3,8,20,.96);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+  .login-card{background:linear-gradient(180deg,#111d33,#0d1626);border:1px solid var(--border2);border-radius:20px;
+    padding:34px 30px;width:100%;max-width:410px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .login-logo{width:60px;height:60px;margin:0 auto;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:30px;
+    background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 10px 26px rgba(37,99,235,.45)}
+  .login-card h2{font-size:22px;margin:16px 0 4px;text-align:center}
+  .login-card .sub{color:var(--muted);font-size:13px;text-align:center;line-height:1.5}
   .login-card label{text-align:left}
-  .login-card p{color:#a9bdd8;font-size:13px;line-height:1.5}
-  .verdict{border-radius:12px;padding:16px;font-weight:800;font-size:16px;text-align:center;margin-top:12px;line-height:1.5}
-  .v-wait{background:#1e293b;color:#cbd5e1;border:1px solid #334155}
-  .v-safe{background:#052e16;color:#86efac;border:1px solid #16a34a}
-  .v-leak{background:#450a0a;color:#fca5a5;border:1px solid #dc2626}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}
-  .stat{background:#0d1930;border:1px solid #243a63;border-radius:10px;padding:12px;text-align:center}
-  .stat b{font-size:22px;display:block}
-  .stat span{color:#8aa0c2;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+  .login-brand{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);text-align:center;font-weight:800}
+
+  footer{max-width:1280px;margin:0 auto;text-align:center;color:var(--faint);font-size:12px;padding:8px 16px 30px;line-height:1.8}
+  .inbox-card{border:1px solid #1c2c4a;border-radius:12px;padding:14px;margin-bottom:10px;background:#0c1626}
+  .empty{border:1.5px dashed var(--border2);border-radius:12px;padding:22px;text-align:center;color:var(--faint);font-size:13px}
+  ::-webkit-scrollbar{width:9px;height:9px} ::-webkit-scrollbar-thumb{background:#24365a;border-radius:6px} ::-webkit-scrollbar-track{background:transparent}
 </style>
 </head>
 <body>
-<!-- Bank login gate: Laptop 1 logs in as Bank A, Laptop 2 as Bank B -->
+
+<!-- Bank login gate: Laptop 1 = Bank A, Laptop 2 = Bank B -->
 <div id="loginOverlay" class="login-overlay" style="display:none">
   <div class="login-card">
-    <div style="font-size:44px">🏦</div>
+    <div class="login-brand">BankLink-PQ · Secure Console</div>
+    <div class="login-logo" style="margin-top:14px">🏦</div>
     <h2 id="loginTitle">Bank Login</h2>
-    <p id="loginSub">Login to your bank dashboard</p>
+    <p class="sub" id="loginSub">Login to your bank dashboard</p>
     <label for="loginId">Institution ID</label>
     <input type="text" id="loginId" readonly>
     <label for="loginPin">PIN</label>
     <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
     <p class="hint" id="loginHint" style="margin-top:8px"></p>
     <p id="loginError" style="color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px"></p>
-    <button class="green" style="width:100%;margin-top:6px" onclick="doLogin()">🔐 Login to Dashboard</button>
-    <p class="hint" style="margin-top:10px">Each laptop logs in as its own bank only.</p>
+    <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">🔐 Login to Dashboard</button>
+    <p class="hint" style="margin-top:12px;text-align:center">Demo sign-in for the hackathon laptops — each laptop is its own bank.</p>
   </div>
 </div>
-<header>
-  <h1>🔐 BankLink-PQ — Live Bank-to-Bank Console</h1>
-  <p>Post-quantum secure reconciliation exchange (ML-KEM-1024 · ML-DSA-87 · X25519 · HKDF-SHA-384 · AES-256-GCM · RFC 8785 JCS). Synthetic data only — no real money, no real banks.</p>
-  <div class="badges">
-    <span class="badge live" id="liveBadge">● connecting…</span>
-    <span class="badge" id="probeBadge">probe: …</span>
-    <span class="badge" id="urlHint"></span>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="logo">🔐</div>
+      <div>
+        <h1>BankLink-PQ</h1>
+        <p>Post-quantum bank-to-bank reconciliation exchange</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="pill demo">DEMO · SYNTHETIC DATA</span>
+      <span class="pill" id="probeBadge">Crypto probe: …</span>
+      <span class="pill live" id="liveBadge"><span class="dot" id="liveDot"></span>Connecting…</span>
+      <span class="pill" id="urlHint"></span>
+    </div>
   </div>
 </header>
 
 <div class="wrap">
-  <!-- Role tabs: Laptop 1 opens /bank-a, Laptop 2 opens /bank-b, presenter can watch Observer -->
-  <div class="tabs" role="tablist">
-    <button class="tab" data-role="observer" onclick="setRole('observer')">👁 Observer (see everything)</button>
+  <!-- Four dashboards + overview -->
+  <nav class="tabs" role="tablist">
     <button class="tab" data-role="bank-a" onclick="setRole('bank-a')">🏦 Bank A — Sender</button>
     <button class="tab" data-role="bank-b" onclick="setRole('bank-b')">🏦 Bank B — Receiver</button>
-    <button class="tab" data-role="attack" onclick="setRole('attack')">🥷 Attacker + Security Monitor (3rd laptop)</button>
-  </div>
+    <button class="tab attack-tab" data-role="attack" onclick="setRole('attack')">🥷 Attacker Console</button>
+    <button class="tab" data-role="monitor" onclick="setRole('monitor')">🛡 Security Monitor</button>
+    <button class="tab" data-role="observer" onclick="setRole('observer')">👁 Observer — Overview</button>
+  </nav>
 
-  <div class="steps">
+  <!-- Transfer progress -->
+  <div class="steps" id="stepsRow">
     <div class="step" id="step1"><span class="num">1</span><br><b>REQUEST</b><span id="step1s">Bank A signs a transfer request</span></div>
     <div class="step" id="step2"><span class="num">2</span><br><b>OFFER</b><span id="step2s">Bank B verifies + issues one-use offer</span></div>
-    <div class="step" id="step3"><span class="num">3</span><br><b>TRANSFER</b><span id="step3s">Bank A sends hybrid-encrypted JSON</span></div>
-    <div class="step" id="step4"><span class="num">4</span><br><b>RECEIPT</b><span id="step4s">Bank B decrypts + signed receipt</span></div>
+    <div class="step" id="step3"><span class="num">3</span><br><b>TRANSFER</b><span id="step3s">Bank A sends encrypted document</span></div>
+    <div class="step" id="step4"><span class="num">4</span><br><b>RECEIPT</b><span id="step4s">Bank B sends signed receipt</span></div>
   </div>
 
   <div class="result" id="mainResult"></div>
 
-  <div class="grid2">
+  <div class="grid2" id="bankGrid">
     <!-- BANK A -->
     <section class="card" id="panelA">
-      <h2>🏦 Bank A — Sender Dashboard <button class="grey small" style="float:right;margin-top:0" onclick="logout('bank-a')">↩ Logout</button></h2>
-      <p>Compose or upload a reconciliation JSON file, then send it. Encryption + signing happen here (Bank A side of the protocol).</p>
+      <div class="card-head">
+        <div class="icon">🏦</div>
+        <div>
+          <h2>Bank A — Sender</h2>
+          <p>Prepare the reconciliation file and send it securely to Bank B.</p>
+        </div>
+        <button class="btn grey small" style="margin-left:auto" onclick="logout('bank-a')">↩ Logout</button>
+      </div>
       <label for="purpose">Purpose</label>
       <input type="text" id="purpose" value="reconciliation-exchange">
       <label for="doc">📋 Paste your file content here (Ctrl+V) — reconciliation JSON</label>
       <textarea id="doc" spellcheck="false"></textarea>
       <div class="filebox">
-        📎 Upload a .json file instead:
+        📎 …or upload a .json file
         <input type="file" id="fileInput" accept=".json,application/json,text/plain">
         <div id="fileName" style="margin-top:6px"></div>
       </div>
       <div class="rowbtns">
-        <button id="btnRequest" onclick="sendRequest()">1 · Send signed REQUEST</button>
-        <button id="btnTransfer" class="green" onclick="sendTransfer()" disabled>3 · Encrypt &amp; send TRANSFER</button>
+        <button class="btn" id="btnRequest" onclick="sendRequest()">1 · Send signed REQUEST</button>
+        <button class="btn green" id="btnTransfer" onclick="sendTransfer()" disabled>3 · Encrypt &amp; send TRANSFER</button>
       </div>
-      <p class="hint" id="bankAHint" style="margin-top:10px">Waiting: send a REQUEST first. Bank B must issue an OFFER before TRANSFER is enabled.</p>
-      <h3>Bank A keys (ML-DSA-87 signing · ML-KEM-1024 · X25519)</h3>
+      <p class="hint" id="bankAHint" style="margin-top:12px">Send a REQUEST first — Bank B issues the OFFER, then TRANSFER unlocks.</p>
+      <h3>Bank A public keys</h3>
       <pre id="keysA">loading…</pre>
     </section>
 
     <!-- BANK B -->
     <section class="card" id="panelB">
-      <h2>🏦 Bank B — Receiver Dashboard <button class="grey small" style="float:right;margin-top:0" onclick="logout('bank-b')">↩ Logout</button></h2>
-      <p>Verify incoming REQUESTs, issue the one-use OFFER, then receive, decrypt and verify transfers. Decrypted documents appear here live.</p>
-      <h3>Incoming requests</h3>
-      <div id="inbox"><p class="hint">No requests yet. Bank A must send step 1.</p></div>
-      <h3>Latest received document (decrypted by Bank B)</h3>
-      <pre id="receivedDoc">// nothing received yet</pre>
-      <h3>Bank B keys</h3>
+      <div class="card-head">
+        <div class="icon">🏛️</div>
+        <div>
+          <h2>Bank B — Receiver</h2>
+          <p>Verify requests, issue offers, receive documents.</p>
+        </div>
+        <button class="btn grey small" style="margin-left:auto" onclick="logout('bank-b')">↩ Logout</button>
+      </div>
+      <h3 style="margin-top:6px">Incoming requests</h3>
+      <div id="inbox"><div class="empty">No requests yet — they appear here live from Bank A.</div></div>
+      <h3>Latest received document</h3>
+      <pre id="receivedDoc">// Nothing received yet</pre>
+      <h3>Bank B public keys</h3>
       <pre id="keysB">loading…</pre>
     </section>
   </div>
 
-  <!-- OBSERVER / SHARED -->
   <div id="observerPanels">
-    <div class="grid2">
-    <section class="card" id="feedCard">
-      <h2>📡 Live Activity Feed</h2>
-        <p>Every REQUEST / OFFER / TRANSFER / RECEIPT and attack attempt, live on all laptops.</p>
-        <div class="feed" id="feed" style="margin-top:12px"></div>
-      </section>
-      <section class="card" id="tamperCard">
-        <h2>🧪 Tamper Lab</h2>
-        <p>Attack the last successful transfer. Bank B must reject every attempt:</p>
-        <div class="rowbtns">
-          <button class="red small" onclick="tamper('replay')">↻ replay</button>
-          <button class="red small" onclick="tamper('flip_ciphertext')">flip_ciphertext</button>
-          <button class="red small" onclick="tamper('corrupt_signature')">corrupt_signature</button>
-          <button class="red small" onclick="tamper('tamper_header')">tamper_header</button>
-          <button class="red small" onclick="tamper('non_canonical_json')">non_canonical_json</button>
-          <button class="red small" onclick="tamper('expired')">expired</button>
-        </div>
-        <div class="result" id="tamperResult"></div>
-        <h3>Runtime crypto probe</h3>
-        <pre id="probeOut">loading…</pre>
-        <div class="rowbtns">
-          <button class="grey small" onclick="resetDemo()">⟲ Reset demo (fresh keys)</button>
-        </div>
-      </section>
-    </div>
-
+    <!-- SECURITY MONITOR (judge screen) -->
     <section class="card" id="monitorCard">
-      <h2>🛡 Security Monitor — Did we catch the hacker? (3rd laptop)</h2>
-      <p>Live verdict from every attack attempt on the network. Green = hacker caught/blocked, data safe. Red = data leaked.</p>
-      <div class="verdict v-wait" id="verdictBanner">⏳ Waiting for a hacker attack… run a transfer, then attack from this laptop.</div>
+      <div class="card-head">
+        <div class="icon">🛡</div>
+        <div>
+          <h2>Security Monitor</h2>
+          <p>Did we catch the hacker? Live verdict on every attack attempt.</p>
+        </div>
+      </div>
+      <div class="verdict v-wait" id="verdictBanner">⏳ Waiting for a hacker attack…</div>
       <div class="stats">
         <div class="stat"><b id="statTransfers">0</b><span>Transfers watched</span></div>
         <div class="stat"><b id="statAttempts">0</b><span>Attack attempts</span></div>
@@ -196,46 +287,91 @@
         <div class="stat"><b id="statLeaked">0</b><span>Times data leaked</span></div>
         <div class="stat"><b id="statCaught">—</b><span>Hacker caught?</span></div>
       </div>
-      <h3>🚨 Attack log</h3>
-      <div id="attackLog"><p class="hint">No attacks yet.</p></div>
+      <h3>Attack log</h3>
+      <div id="attackLog"><div class="empty">No attacks yet.</div></div>
+      <div class="chips">
+        <span class="tag">ML-KEM-1024 · FIPS 203</span>
+        <span class="tag">ML-DSA-87 · FIPS 204</span>
+        <span class="tag">X25519 · RFC 7748</span>
+        <span class="tag">HKDF-SHA-384 · RFC 5869</span>
+        <span class="tag">AES-256-GCM · SP 800-38D</span>
+        <span class="tag">JSON Canonicalization · RFC 8785</span>
+      </div>
     </section>
 
-    <section class="card" id="hackerCard">
-      <h2>🥷 Hacker Attack Simulator — “Steal the file from the network”</h2>
-      <p><b>Demo story:</b> a hacker sits on the network between Bank A and Bank B and tries to steal the
-      reconciliation file <i>while it is transferring</i>. First run a normal transfer (steps 1–4 above),
-      then press the hacker buttons in order and watch every attempt fail. This is the proof that
-      BankLink-PQ protects the data in transit.</p>
-      <ol style="margin:12px 0 4px 20px;color:#a9bdd8;font-size:13px;line-height:1.7">
-        <li><b>👀 Sniff</b> — hacker captures packets off the wire. He gets ciphertext + metadata only.</li>
-        <li><b>🔓 Try to decrypt</b> — hacker tries to open the stolen file with his own keys / guessed keys. Fails.</li>
-        <li><b>🔀 MITM</b> — hacker secretly modifies the file in transit. Bank B detects + rejects it.</li>
-        <li><b>🎭 Fake Bank</b> — hacker pretends to be Bank A. Bank B checks the signature → blocked.</li>
-        <li><b>↻ Replay</b> — hacker re-sends the stolen copy later. One-use transfers → blocked.</li>
-      </ol>
-      <div class="rowbtns">
-        <button class="red small" onclick="attack('sniff')">👀 1 · Sniff transfer (hacker view)</button>
-        <button class="red small" onclick="attack('decrypt')">🔓 2 · Try to decrypt stolen file</button>
-        <button class="red small" onclick="attack('mitm')">🔀 3 · MITM: modify in transit</button>
-        <button class="red small" onclick="attack('impersonate')">🎭 4 · Fake Bank impersonation</button>
-        <button class="red small" onclick="attack('replay')">↻ 5 · Replay stolen envelope</button>
+    <div class="grid2">
+      <section class="card" id="feedCard">
+        <div class="card-head">
+          <div class="icon">📡</div>
+          <div>
+            <h2>Live Activity</h2>
+            <p>Every message and attack, in real time.</p>
+          </div>
+        </div>
+        <div class="feed" id="feed" style="margin-top:12px"></div>
+      </section>
+
+      <section class="card" id="tamperCard">
+        <div class="card-head">
+          <div class="icon">🧪</div>
+          <div>
+            <h2>Tamper Lab</h2>
+            <p>Modified copies must be rejected by Bank B.</p>
+          </div>
+        </div>
+        <div class="rowbtns" style="margin-top:12px">
+          <button class="btn red small" onclick="tamper('replay')">↻ replay</button>
+          <button class="btn red small" onclick="tamper('flip_ciphertext')">flip_ciphertext</button>
+          <button class="btn red small" onclick="tamper('corrupt_signature')">corrupt_signature</button>
+          <button class="btn red small" onclick="tamper('tamper_header')">tamper_header</button>
+          <button class="btn red small" onclick="tamper('non_canonical_json')">non_canonical_json</button>
+          <button class="btn red small" onclick="tamper('expired')">expired</button>
+        </div>
+        <div class="result" id="tamperResult" style="margin-top:14px"></div>
+        <h3>Runtime crypto probe</h3>
+        <pre id="probeOut">loading…</pre>
+        <button class="btn grey small" onclick="resetDemo()">⟲ Reset demo — fresh keys</button>
+      </section>
+    </div>
+
+    <!-- HACKER CONSOLE -->
+    <section class="card" id="hackerCard" style="border-color:#3b2055">
+      <div class="card-head">
+        <div class="icon" style="background:#2a1440;border-color:#4c2a72">🥷</div>
+        <div>
+          <h2>Hacker Attack Simulator</h2>
+          <p>Try to steal the file while it crosses the network. First run a normal transfer (steps 1–4), then attack.</p>
+        </div>
       </div>
-      <h3>🥷 Hacker View — exactly what the attacker captured (drag this in front of judges)</h3>
-      <pre id="hackerView">// No attack yet. Run steps 1–4 first, then click “👀 Sniff transfer”.</pre>
-      <div class="result" id="attackResult"></div>
-      <p class="hint" style="margin-top:10px">Honest note: a network hacker CAN see metadata (who sent, filename, size, timing, document hash). What he cannot get is the document content — amounts/entries stay encrypted (see attack 2). That is the protection BankLink-PQ claims: confidentiality + integrity + authenticity in transit.</p>
+      <div class="attack-row"><button class="btn purple small" onclick="attack('sniff')">1 · Sniff</button><div><b>Sniff the wire</b><span>Capture the transfer in transit</span></div></div>
+      <div class="attack-row"><button class="btn purple small" onclick="attack('decrypt')">2 · Decrypt</button><div><b>Try to decrypt</b><span>Open the stolen file with attacker keys</span></div></div>
+      <div class="attack-row"><button class="btn purple small" onclick="attack('mitm')">3 · MITM</button><div><b>Modify in transit</b><span>Secretly alter the data mid-transfer</span></div></div>
+      <div class="attack-row"><button class="btn purple small" onclick="attack('impersonate')">4 · Fake Bank</button><div><b>Impersonate Bank A</b><span>Pose as the bank and send forged data</span></div></div>
+      <div class="attack-row"><button class="btn purple small" onclick="attack('replay')">5 · Replay</button><div><b>Replay stolen envelope</b><span>Re-send an old captured transfer</span></div></div>
+      <div class="terminal-head">
+        <i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i>
+        <span style="margin-left:6px">attacker@network — captured traffic</span>
+      </div>
+      <pre class="terminal" id="hackerView">// Run a transfer first, then press “1 · Sniff”.</pre>
+      <div class="result" id="attackResult" style="margin-top:14px"></div>
+      <p class="hint" style="margin-top:10px">A network attacker can see metadata (sender, filename, size). The document content stays encrypted.</p>
     </section>
 
     <section class="card" id="historyCard">
-      <h2>📦 Transfer History &amp; Envelope Inspector</h2>
-      <p style="margin-bottom:10px">Ciphertext + signature prefixes are what actually travelled Bank A → Bank B. Plaintext is only visible after Bank B decrypts.</p>
-      <div id="history"><p class="hint">No transfers yet.</p></div>
+      <div class="card-head">
+        <div class="icon">📦</div>
+        <div>
+          <h2>Transfers &amp; Wire Envelope</h2>
+          <p>What actually crossed the network — ciphertext and signatures, never plaintext.</p>
+        </div>
+      </div>
+      <div id="history"><div class="empty">No transfers yet.</div></div>
     </section>
   </div>
 </div>
 
-<footer>BankLink-PQ · INNERVE 11.0 Hackathon PoC · Profile BLPQ-local-candidate-1 (local candidate — needs independent crypto review) · Synthetic data only<br>
-3-laptop demo (same server URL, all screens update live): Laptop 1 → <code>/bank-a</code> login PIN 1111 · Laptop 2 → <code>/bank-b</code> login PIN 2222 · Laptop 3 → <code>/attack</code> attacker + security monitor.</footer>
+<footer>BankLink-PQ · Post-quantum secure exchange · Synthetic demo data only<br>
+Profile BLPQ-local-candidate-1 · Laptop 1 <code>/bank-a</code> (PIN 1111) · Laptop 2 <code>/bank-b</code> (PIN 2222) · Laptop 3 <code>/attack</code> · Judges <code>/monitor</code></footer>
 
 <script>
 const DEFAULT_DOC = {
@@ -252,24 +388,35 @@ const DEFAULT_DOC = {
 };
 document.getElementById('doc').value = JSON.stringify(DEFAULT_DOC, null, 2);
 document.getElementById('urlHint').textContent =
-  location.pathname === '/bank-a' ? 'LAPTOP 1 — Bank A dashboard (login PIN 1111)' :
-  location.pathname === '/bank-b' ? 'LAPTOP 2 — Bank B dashboard (login PIN 2222)' :
-  location.pathname === '/attack' ? 'LAPTOP 3 — Attacker + Security Monitor' : 'Observer — Laptop 1: /bank-a · Laptop 2: /bank-b · Laptop 3: /attack';
+  location.pathname === '/bank-a' ? 'LAPTOP 1 · BANK A' :
+  location.pathname === '/bank-b' ? 'LAPTOP 2 · BANK B' :
+  location.pathname === '/attack' ? 'LAPTOP 3 · ATTACKER' :
+  location.pathname === '/monitor' ? 'JUDGE SCREEN · SECURITY MONITOR' : 'OVERVIEW';
 
 let ROLE = 'observer';
 let currentFilename = 'reconciliation.json';
 let lastState = null;
 
+/* ---- roles: bank-a · bank-b · attack · monitor · observer ---- */
 function setRole(r){
   ROLE = r;
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.role===r));
-  document.getElementById('panelA').classList.toggle('hidden-panel', r==='bank-b' || r==='attack');
-  document.getElementById('panelB').classList.toggle('hidden-panel', r==='bank-a' || r==='attack');
-  document.getElementById('observerPanels').style.display = (r==='observer' || r==='attack') ? '' : 'none';
-  // 3rd-laptop (attack) view focuses on Monitor + Hacker, hides the rest
-  ['tamperCard','historyCard','feedCard'].forEach(id=>{
+  document.getElementById('panelA').classList.toggle('hidden-panel', !(r==='bank-a' || r==='observer'));
+  document.getElementById('panelB').classList.toggle('hidden-panel', !(r==='bank-b' || r==='observer'));
+  document.getElementById('bankGrid').style.display = (r==='attack' || r==='monitor') ? 'none' : '';
+  document.getElementById('stepsRow').style.display = (r==='attack') ? 'none' : '';
+  document.getElementById('observerPanels').style.display =
+    (r==='observer' || r==='attack' || r==='monitor') ? '' : 'none';
+  const show = {
+    feedCard:    (r==='observer' || r==='monitor'),
+    tamperCard:  (r==='observer' || r==='monitor'),
+    monitorCard: (r==='observer' || r==='monitor'),
+    hackerCard:  (r==='observer' || r==='attack'),
+    historyCard: (r==='observer' || r==='monitor'),
+  };
+  Object.entries(show).forEach(([id,v])=>{
     const el=document.getElementById(id);
-    if(el) el.style.display = (r==='attack') ? 'none' : '';
+    if(el) el.style.display = v ? '' : 'none';
   });
   applyLoginGate(r);
 }
@@ -277,14 +424,8 @@ function setRole(r){
 /* ---- Bank login: Laptop 1 = Bank A (PIN 1111), Laptop 2 = Bank B (PIN 2222) ---- */
 const DEMO_PINS = {'bank-a':'1111', 'bank-b':'2222'};
 let LOGIN_ROLE = null;
-function _store(k,v){
-  try{
-    if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v);
-  }catch(e){ /* storage unavailable: gate simply re-asks after refresh */ }
-}
-function _read(k){
-  try{ return sessionStorage.getItem(k); }catch(e){ return null; }
-}
+function _store(k,v){ try{ if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v); }catch(e){} }
+function _read(k){ try{ return sessionStorage.getItem(k); }catch(e){ return null; } }
 function applyLoginGate(r){
   const ov=document.getElementById('loginOverlay');
   if(r!=='bank-a' && r!=='bank-b'){ ov.style.display='none'; LOGIN_ROLE=null; return; }
@@ -305,8 +446,8 @@ function doLogin(){
   if((r==='bank-a' || r==='bank-b') && pin===DEMO_PINS[r]){
     _store('bl_login_'+r, '1');
     document.getElementById('loginOverlay').style.display='none';
-    showResult('ok', '🔐 Logged in as <b>'+escapeHtml(r)+'</b>. This dashboard is your bank only — ' +
-      (r==='bank-a' ? 'paste/upload the reconciliation file and send it.' : 'watch for incoming requests on this laptop.'));
+    showResult('ok', '🔐 Logged in as <b>'+escapeHtml(r)+'</b>. ' +
+      (r==='bank-a' ? 'Paste the file and send your transfer.' : 'Watch for incoming requests on this laptop.'));
   } else {
     document.getElementById('loginError').textContent = '❌ Wrong PIN — check the demo PIN shown above.';
   }
@@ -319,6 +460,7 @@ function logout(role){
 if(location.pathname==='/bank-a') setRole('bank-a');
 else if(location.pathname==='/bank-b') setRole('bank-b');
 else if(location.pathname==='/attack') setRole('attack');
+else if(location.pathname==='/monitor') setRole('monitor');
 else setRole('observer');
 
 document.getElementById('fileInput').addEventListener('change', async (e)=>{
@@ -353,7 +495,7 @@ async function sendRequest(){
       document_type: doc.document_type||'reconciliation_json',
       filename: currentFilename
     })});
-    showResult('ok','✅ <b>REQUEST sent</b> — '+escapeHtml(req.request_id)+' signed by Bank A (ML-DSA-87). Now Bank B must issue the OFFER (step 2).');
+    showResult('ok','✅ <b>REQUEST sent</b> — '+escapeHtml(req.request_id)+' signed by Bank A. Bank B can now issue the OFFER.');
     await refresh();
   }catch(e){ showResult('err','❌ '+(e instanceof SyntaxError?'Document is not valid JSON.':escapeHtml(errText(e)))); }
 }
@@ -375,8 +517,8 @@ async function sendTransfer(){
       document_text: document.getElementById('doc').value,
       filename: currentFilename
     })});
-    showResult('ok','✅ <b>TRANSFER received &amp; verified</b> — '+escapeHtml(res.transfer_id)+
-      '<br>Receipt '+escapeHtml(res.receipt.receipt_id)+' signed by Bank B. Bank B dashboard now shows the decrypted document.');
+    showResult('ok','✅ <b>Transfer received &amp; verified</b> — '+escapeHtml(res.transfer_id)+
+      '<br>Signed receipt '+escapeHtml(res.receipt.receipt_id)+' from Bank B.');
     await refresh();
   }catch(e){ showResult('err','❌ '+escapeHtml(errText(e))); }
 }
@@ -416,31 +558,32 @@ async function attack(scenario){
 
     if(scenario==='sniff' && res.on_the_wire){
       view.textContent =
-        '=== WHAT THE HACKER CAPTURED ON THE WIRE (transfer '+res.transfer_id+') ===\n'
+        '$ capture --iface network0 --target bank-a, bank-b\n'
+        + '=== CAPTURED ON THE WIRE (transfer '+res.transfer_id+') ===\n'
         + JSON.stringify(res.on_the_wire,null,2)
         + '\n\nHacker CAN read:\n- ' + (res.what_hacker_can_read||[]).join('\n- ')
         + '\n\nHacker CANNOT read:\n- ' + (res.what_hacker_cannot_read||[]).join('\n- ')
         + '\n\nDocument content leaked? ' + (res.document_leaked ? 'YES ⚠' : 'NO ✓ (checked byte-for-byte)');
     } else if(res.attempts){
       view.textContent =
-        '=== HACKER DECRYPTION ATTEMPTS on '+res.transfer_id+' ===\n\n'
+        '$ crack captured.dec\n\n=== DECRYPTION ATTEMPTS on '+res.transfer_id+' ===\n\n'
         + res.attempts.map(a=>(a.success?'[SUCCESS?!] ':'[FAILED] ')+a.method+'\n  -> '+a.detail).join('\n\n')
         + '\n\nResult: document recovered? ' + (res.document_recovered ? 'YES ⚠' : 'NO ✓');
     } else if(res.stages){
       view.textContent =
-        '=== HACKER ATTACK: '+scenario.toUpperCase()+' ===\n\n'
+        '$ attack --mode '+scenario+'\n\n=== ATTACK: '+scenario.toUpperCase()+' ===\n\n'
         + res.stages.map(s=>'['+s.result+'] '+s.check+'\n  -> '+s.detail).join('\n\n');
     }
   }catch(e){
     el.className='result err';
-    el.innerHTML='❌ '+escapeHtml(errText(e))+'<br><span style="opacity:.8">Hint: run a successful transfer (steps 1–4) first — the hacker needs something to steal.</span>';
+    el.innerHTML='❌ '+escapeHtml(errText(e))+'<br><span style="opacity:.8">Hint: run a successful transfer first — the hacker needs something to steal.</span>';
   }
   await refresh();
 }
 
 async function resetDemo(){
   await api('/api/reset',{method:'POST'});
-  showResult('ok','⟲ Demo reset — fresh ML-KEM / ML-DSA / X25519 keys generated.');
+  showResult('ok','⟲ Demo reset — fresh keys generated.');
   await refresh();
 }
 
@@ -465,13 +608,13 @@ function renderMonitor(state){
   if(banner){
     if(sum.attempts===0){
       banner.className='verdict v-wait';
-      banner.textContent='⏳ Waiting for a hacker attack… run a transfer, then attack from this laptop.';
+      banner.textContent='⏳ Waiting for a hacker attack…';
     } else if(sum.leaked>0){
       banner.className='verdict v-leak';
-      banner.textContent='⚠ DATA LEAKED — the hacker got the document in '+sum.leaked+' attempt(s). See attack log below.';
+      banner.textContent='⚠ DATA LEAKED — the hacker got the document in '+sum.leaked+' attempt(s).';
     } else {
       banner.className='verdict v-safe';
-      banner.textContent='🛡 HACKER CAUGHT & BLOCKED — '+sum.blocked+'/'+sum.attempts+' attacks failed · Data leaked: 0 times · BankLink-PQ protected the transfer';
+      banner.textContent='🛡 HACKER CAUGHT & BLOCKED — '+sum.blocked+'/'+sum.attempts+' attacks failed · Data leaked: 0 times';
     }
   }
   const log=document.getElementById('attackLog');
@@ -479,12 +622,12 @@ function renderMonitor(state){
     const items = state.attack_log || [];
     log.innerHTML = items.length ? items.map(a=>{
       const pill = a.leaked
-        ? '<span class="pill bad">DATA LEAKED ⚠</span>'
-        : '<span class="pill ok">BLOCKED ✓</span>';
+        ? '<span class="tag bad">DATA LEAKED ⚠</span>'
+        : '<span class="tag ok">BLOCKED ✓</span>';
       return '<div class="ev attack" style="margin-bottom:8px"><b>'+escapeHtml(a.title)+'</b> '+pill
         +'<small>#'+a.seq+' · '+escapeHtml(a.ts)+' · attack: '+escapeHtml(a.attack)+'</small>'
         +'<p>'+escapeHtml(a.detail||'')+'</p></div>';
-    }).join('') : '<p class="hint">No attacks yet.</p>';
+    }).join('') : '<div class="empty">No attacks yet.</div>';
   }
 }
 
@@ -496,7 +639,6 @@ function render(state){
   const pendingOffer = offs.find(o=>o.status==='pending');
   const pendingReq = reqs[reqs.length-1];
 
-  // stepper
   const s1 = reqs.length>0, s2 = offs.length>0, s3 = txs.length>0, s4 = !!(latestTx && latestTx.receipt_status);
   [['step1',s1],['step2',s2],['step3',s3],['step4',s4]].forEach(([id,done],i)=>{
     const el=document.getElementById(id);
@@ -510,23 +652,21 @@ function render(state){
   if(latestTx) document.getElementById('step3s').textContent = latestTx.transfer_id+' · '+latestTx.status+' · ciphertext '+latestTx.ciphertext_len+' B';
   if(latestTx && latestTx.receipt_id) document.getElementById('step4s').textContent = 'RECEIPT '+latestTx.receipt_id+' signed by Bank B';
 
-  // Bank A
   document.getElementById('btnTransfer').disabled = !pendingOffer;
   document.getElementById('bankAHint').textContent = pendingOffer
-    ? 'OFFER '+pendingOffer.offer_id+' is live — you can TRANSFER now (offer expires '+pendingOffer.expires_at+').'
-    : 'Waiting: send a REQUEST first. Bank B must issue an OFFER before TRANSFER is enabled.';
+    ? 'OFFER '+pendingOffer.offer_id+' is live — TRANSFER is unlocked (expires '+pendingOffer.expires_at+').'
+    : 'Send a REQUEST first — Bank B issues the OFFER, then TRANSFER unlocks.';
 
-  // Bank B inbox
   const inbox=document.getElementById('inbox');
   if(!reqs.length){
-    inbox.innerHTML='<p class="hint">No requests yet. Bank A must send step 1.</p>';
+    inbox.innerHTML='<div class="empty">No requests yet — they appear here live from Bank A.</div>';
   } else {
     inbox.innerHTML = reqs.slice().reverse().map(r=>{
       const used = offs.some(o=>o.request_id===r.request_id);
-      return '<div style="border:1px solid #243a63;border-radius:10px;padding:10px;margin-bottom:8px;background:#0d1930">'
-        +'<b>'+escapeHtml(r.request_id)+'</b> <span style="color:#8aa0c2">· '+escapeHtml(r.filename)+' · purpose: '+escapeHtml(r.purpose)+'</span><br>'
+      return '<div class="inbox-card">'
+        +'<b>'+escapeHtml(r.request_id)+'</b> <span style="color:#93a7c4">· '+escapeHtml(r.filename)+' · '+escapeHtml(r.purpose)+'</span><br>'
         +'<code>ML-DSA-87 sig: '+escapeHtml(r.signature_b64_prefix||'')+'</code><br>'
-        +(used?'<span class="pill ok">offer issued</span>':'<button class="green small" onclick="createOffer(\''+escapeHtml(r.request_id)+'\')">2 · Verify &amp; issue OFFER</button>')
+        +(used?'<span class="tag ok">offer issued ✓</span>':'<button class="btn green small" style="margin-top:10px" onclick="createOffer(\''+escapeHtml(r.request_id)+'\')">2 · Verify &amp; issue OFFER</button>')
         +'</div>';
     }).join('');
   }
@@ -534,26 +674,23 @@ function render(state){
     document.getElementById('receivedDoc').textContent = JSON.stringify(latestTx.received_document,null,2);
   }
 
-  // keys
   const [ba,bb] = state.banks||[];
   document.getElementById('keysA').textContent = bankKeysText(ba,'Bank A (bank-a)');
   document.getElementById('keysB').textContent = bankKeysText(bb,'Bank B (bank-b)');
 
-  // feed
   const feed=document.getElementById('feed');
   feed.innerHTML = (state.events||[]).map(ev=>
     '<div class="ev '+escapeHtml(ev.kind)+'"><b>'+escapeHtml(ev.title)+'</b>'
     +'<small>#'+ev.seq+' · '+escapeHtml(ev.ts)+'</small>'
     +(ev.detail?'<p>'+escapeHtml(ev.detail)+'</p>':'')+'</div>'
-  ).join('') || '<p class="hint">No activity yet.</p>';
+  ).join('') || '<div class="empty">No activity yet.</div>';
 
-  // history
   const hist=document.getElementById('history');
-  if(!txs.length){ hist.innerHTML='<p class="hint">No transfers yet.</p>'; }
+  if(!txs.length){ hist.innerHTML='<div class="empty">No transfers yet.</div>'; }
   else{
-    hist.innerHTML='<div style="overflow:auto"><table><tr><th>Transfer</th><th>Status</th><th>File</th><th>Sizes</th><th>SHA-384 (doc)</th><th>Wire envelope (prefixes)</th></tr>'
+    hist.innerHTML='<div style="overflow:auto"><table><tr><th>Transfer</th><th>Status</th><th>File</th><th>Sizes</th><th>Document SHA-384</th><th>On the wire</th></tr>'
       + txs.map(t=>'<tr><td><code>'+escapeHtml(t.transfer_id)+'</code></td>'
-        +'<td><span class="pill '+(t.status==='received'?'ok':t.status==='rejected'?'bad':'wait')+'">'+escapeHtml(t.status)+'</span>'
+        +'<td><span class="tag '+(t.status==='received'?'ok':t.status==='rejected'?'bad':'wait')+'">'+escapeHtml(t.status)+'</span>'
         +(t.receipt_id?'<br><code>'+escapeHtml(t.receipt_id)+'</code>':'')+'</td>'
         +'<td>'+escapeHtml(t.filename||'')+'</td>'
         +'<td>plain '+t.plaintext_len+' B<br>cipher '+t.ciphertext_len+' B</td>'
@@ -568,10 +705,10 @@ async function refresh(){
     const state = await api('/api/state');
     render(state);
     const lb=document.getElementById('liveBadge');
-    lb.textContent='● LIVE — connected'; lb.className='badge live';
+    lb.innerHTML='<span class="dot"></span>LIVE — connected';
   }catch(e){
     const lb=document.getElementById('liveBadge');
-    lb.textContent='● reconnecting…'; lb.className='badge bad';
+    lb.innerHTML='<span class="dot off"></span>Reconnecting…';
   }
 }
 
@@ -580,8 +717,8 @@ async function loadProbe(){
     const p = await api('/api/probe');
     document.getElementById('probeOut').textContent = JSON.stringify(p,null,2);
     const b=document.getElementById('probeBadge');
-    b.textContent = p.exact_profile_ready ? 'crypto probe: exact_profile_ready ✓' : 'crypto probe: NOT ready';
-    b.className = 'badge '+(p.exact_profile_ready?'ok':'bad');
+    b.textContent = p.exact_profile_ready ? '✓ exact_profile_ready' : '⚠ crypto probe: NOT ready';
+    b.className = 'pill '+(p.exact_profile_ready?'ok':'bad');
   }catch(e){
     document.getElementById('probeOut').textContent='probe failed: '+e.message;
   }
