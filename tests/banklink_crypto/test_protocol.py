@@ -223,8 +223,10 @@ def test_three_laptop_pages_logins_and_monitor_exist():
         assert page.status_code == 200
         assert "loginOverlay" in page.text
     assert "Paste your file content here" in client.get("/bank-a").text
-    # Strict separation: locked screens hide the dashboard switcher
-    assert "roleTabs" in client.get("/bank-a").text  # element exists; JS hides it on locked paths
+    # Strict separation: no dashboard switcher anywhere; root URL is the judge monitor
+    assert 'id="roleTabs"' not in client.get("/bank-a").text
+    assert "vizPacket" in client.get("/monitor").text
+    assert "vizPacket" in client.get("/").text
 
 
 def test_single_process_ui_pages_and_no_second_laptop_needed():
@@ -235,5 +237,6 @@ def test_single_process_ui_pages_and_no_second_laptop_needed():
         assert res.status_code == 200, path
         assert "BankLink-PQ" in res.text
     html = client.get("/").text
-    for marker in ("Bank A — Sender", "Bank B — Receiver", "Observer", "Hacker Attack Simulator"):
+    for marker in ("Security Monitor", "Attacker Console", "Hacker Attack Simulator", "vizPacket"):
         assert marker in html, marker
+    assert "Observer" not in html  # overview role removed — root is the judge monitor

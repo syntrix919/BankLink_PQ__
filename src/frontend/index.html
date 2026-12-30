@@ -144,6 +144,24 @@
   .empty{border:1.5px dashed var(--border2);border-radius:12px;padding:22px;text-align:center;color:var(--faint);font-size:13px}
   .rowline{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid #1c2c4a;border-radius:10px;
     padding:10px 12px;margin-bottom:8px;background:#0c1626;font-size:12.5px}
+  /* ---------- live transfer map (security monitor) ---------- */
+  .viz{position:relative;height:210px;margin:14px 0 6px;background:radial-gradient(600px 220px at 50% 0%,#102242 0%,#081222 70%);
+    border:1px solid var(--border);border-radius:14px;overflow:hidden}
+  .viz-node{position:absolute;text-align:center;width:120px;transform:translate(-50%,-50%);z-index:3}
+  .viz-icon{font-size:29px;width:58px;height:58px;margin:0 auto 5px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    background:#12233f;border:1.5px solid var(--border2);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  .viz-a{left:13%;top:36%} .viz-b{left:87%;top:36%} .viz-h{left:50%;top:80%}
+  .viz-b .viz-icon{border-color:#166534} .viz-h .viz-icon{background:#2a1440;border-color:#4c2a72}
+  .viz-node b{display:block;font-size:12.5px}
+  .viz-node span{font-size:10.5px;color:var(--faint)}
+  .viz-line-ab{position:absolute;left:13%;top:36%;width:74%;border-top:2px dashed #2b4a73}
+  .viz-line-mid{position:absolute;left:50%;top:36%;height:44%;border-left:2px dashed #4c2a72}
+  .viz-packet{position:absolute;left:13%;top:36%;width:42px;height:42px;border-radius:50%;z-index:4;
+    transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;font-size:19px;opacity:0;
+    background:linear-gradient(135deg,#2563eb,#0ea5e9);border:1.5px solid #7dd3fc;box-shadow:0 0 18px rgba(56,189,248,.55)}
+  .viz-shield{position:absolute;left:50%;top:80%;width:54px;height:54px;border-radius:50%;z-index:5;
+    transform:translate(-50%,-50%) scale(.4);display:flex;align-items:center;justify-content:center;font-size:26px;opacity:0;
+    background:#052e16;border:1.5px solid var(--green-d);box-shadow:0 0 22px rgba(34,197,94,.6)}
   ::-webkit-scrollbar{width:9px;height:9px} ::-webkit-scrollbar-thumb{background:#24365a;border-radius:6px} ::-webkit-scrollbar-track{background:transparent}
 </style>
 </head>
@@ -186,16 +204,7 @@
 </header>
 
 <div class="wrap">
-  <!-- Dashboard switcher: presenter overview screen only (hidden on locked laptop screens) -->
-  <nav class="tabs" id="roleTabs" role="tablist">
-    <button class="tab" data-role="bank-a" onclick="setRole('bank-a')">🏦 Bank A — Sender</button>
-    <button class="tab" data-role="bank-b" onclick="setRole('bank-b')">🏦 Bank B — Receiver</button>
-    <button class="tab attack-tab" data-role="attack" onclick="setRole('attack')">🥷 Attacker Console</button>
-    <button class="tab" data-role="monitor" onclick="setRole('monitor')">🛡 Security Monitor</button>
-    <button class="tab" data-role="observer" onclick="setRole('observer')">👁 Observer — Overview</button>
-  </nav>
-
-  <!-- Transfer progress (banks + monitor + overview) -->
+  <!-- Transfer progress (banks + monitor) -->
   <div class="steps" id="stepsRow">
     <div class="step" id="step1"><span class="num">1</span><br><b>REQUEST</b><span id="step1s">Bank A signs a transfer request</span></div>
     <div class="step" id="step2"><span class="num">2</span><br><b>OFFER</b><span id="step2s">Bank B verifies + issues one-use offer</span></div>
@@ -287,6 +296,16 @@
         </div>
         <button class="btn grey small" style="margin-left:auto" onclick="logout('monitor')">↩ Logout</button>
       </div>
+      <div class="viz" id="viz">
+        <div class="viz-line-ab"></div>
+        <div class="viz-line-mid"></div>
+        <div class="viz-node viz-a"><div class="viz-icon">🏦</div><b>Bank A</b><span>sender</span></div>
+        <div class="viz-node viz-b"><div class="viz-icon">🏛️</div><b>Bank B</b><span>receiver</span></div>
+        <div class="viz-node viz-h"><div class="viz-icon" id="vizHackerIcon">🥷</div><b>Hacker</b><span>on the network</span></div>
+        <div class="viz-packet" id="vizPacket">🔒</div>
+        <div class="viz-shield" id="vizShield">🛡</div>
+      </div>
+      <p class="hint" id="vizStatus" style="text-align:center">Live traffic: Bank A ⇄ Bank B. Hacker attempts appear here instantly.</p>
       <div class="verdict v-wait" id="verdictBanner">⏳ Waiting for a hacker attack…</div>
       <div class="stats">
         <div class="stat"><b id="statTransfers">0</b><span>Transfers watched</span></div>
@@ -355,23 +374,22 @@ document.getElementById('urlHint').textContent =
   location.pathname === '/bank-a' ? 'LAPTOP 1 · BANK A' :
   location.pathname === '/bank-b' ? 'LAPTOP 2 · BANK B' :
   location.pathname === '/attack' ? 'LAPTOP 3 · ATTACKER' :
-  location.pathname === '/monitor' ? 'JUDGE SCREEN · SECURITY MONITOR' : 'OVERVIEW';
+  'JUDGE SCREEN · SECURITY MONITOR';
 
-let ROLE = 'observer';
+let ROLE = 'monitor';
 let currentFilename = 'reconciliation.json';
 let lastState = null;
 
 /* ---------- roles & strict separation ---------- */
-function authRoleFor(r){ return r==='attack' ? 'attacker' : (r==='observer' ? 'monitor' : r); }
+function authRoleFor(r){ return r==='attack' ? 'attacker' : r; }
 function setRole(r){
   ROLE = r;
-  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.role===r));
-  const bank = (r==='bank-a' || r==='bank-b' || r==='observer');
-  document.getElementById('bankGrid').style.display = bank ? '' : 'none';
-  document.getElementById('panelA').classList.toggle('hidden-panel', !(r==='bank-a' || r==='observer'));
-  document.getElementById('panelB').classList.toggle('hidden-panel', !(r==='bank-b' || r==='observer'));
-  document.getElementById('panelAttack').classList.toggle('hidden-panel', !(r==='attack' || r==='observer'));
-  document.getElementById('panelMonitor').classList.toggle('hidden-panel', !(r==='monitor' || r==='observer'));
+  document.getElementById('bankGrid').style.display =
+    (r==='bank-a' || r==='bank-b') ? '' : 'none';
+  document.getElementById('panelA').classList.toggle('hidden-panel', r!=='bank-a');
+  document.getElementById('panelB').classList.toggle('hidden-panel', r!=='bank-b');
+  document.getElementById('panelAttack').classList.toggle('hidden-panel', r!=='attack');
+  document.getElementById('panelMonitor').classList.toggle('hidden-panel', r!=='monitor');
   document.getElementById('stepsRow').style.display = (r==='attack') ? 'none' : '';
   applyLoginGate(r);
 }
@@ -429,15 +447,11 @@ function logout(role){
   applyLoginGate(ROLE);
 }
 
-/* Locked laptop screens: no dashboard switcher — each laptop shows only its own screen */
-const LOCKED = ['/bank-a','/bank-b','/attack','/monitor'].includes(location.pathname);
-if(LOCKED) document.getElementById('roleTabs').style.display='none';
-
+/* Each URL is locked to one dashboard; the root URL is the Security Monitor (judge screen) */
 if(location.pathname==='/bank-a') setRole('bank-a');
 else if(location.pathname==='/bank-b') setRole('bank-b');
 else if(location.pathname==='/attack') setRole('attack');
-else if(location.pathname==='/monitor') setRole('monitor');
-else setRole('observer');
+else setRole('monitor');
 
 document.getElementById('fileInput').addEventListener('change', async (e)=>{
   const f = e.target.files[0]; if(!f) return;
@@ -559,6 +573,73 @@ async function resetDemo(){
   await refresh();
 }
 
+/* ---------- live transfer map animation ---------- */
+const vizState={tx:undefined, atk:undefined, busy:false};
+const _wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+const VIZ_IDLE='Live traffic: Bank A ⇄ Bank B. Hacker attempts appear here instantly.';
+async function vizTransfer(tx){
+  if(vizState.busy) return; vizState.busy=true;
+  const p=document.getElementById('vizPacket'), s=document.getElementById('vizStatus');
+  if(!p||!s){ vizState.busy=false; return; }
+  p.textContent='🔒';
+  s.textContent='🔒 '+(tx.filename||'document')+' encrypted — travelling Bank A → Bank B…';
+  try{
+    await p.animate([
+      {left:'13%',top:'36%',opacity:1},
+      {left:'50%',top:'36%',opacity:1,offset:.55},
+      {left:'87%',top:'36%',opacity:1}
+    ],{duration:1900,easing:'ease-in-out',fill:'forwards'}).finished;
+  }catch(e){}
+  s.textContent='✓ Bank B received it — signed receipt issued';
+  const bIcon=document.querySelector('.viz-b .viz-icon');
+  if(bIcon) bIcon.animate([{transform:'scale(1)'},{transform:'scale(1.25)'},{transform:'scale(1)'}],{duration:500,iterations:2});
+  await _wait(900);
+  try{ await p.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'}).finished; }catch(e){}
+  s.textContent=VIZ_IDLE;
+  vizState.busy=false;
+}
+async function vizAttack(){
+  if(vizState.busy) return; vizState.busy=true;
+  const p=document.getElementById('vizPacket'), s=document.getElementById('vizStatus');
+  const sh=document.getElementById('vizShield'), hi=document.getElementById('vizHackerIcon');
+  if(!p||!s){ vizState.busy=false; return; }
+  p.textContent='🔒';
+  s.textContent='🥷 Hacker grabs the transfer mid-way…';
+  try{
+    await p.animate([
+      {left:'13%',top:'36%',opacity:1},
+      {left:'50%',top:'36%',opacity:1,offset:.4},
+      {left:'50%',top:'80%',opacity:1}
+    ],{duration:1400,easing:'ease-in-out',fill:'forwards'}).finished;
+  }catch(e){}
+  if(sh){
+    try{
+      await sh.animate([
+        {opacity:0,transform:'translate(-50%,-50%) scale(.4)'},
+        {opacity:1,transform:'translate(-50%,-50%) scale(1.15)',offset:.6},
+        {opacity:1,transform:'translate(-50%,-50%) scale(1)'}
+      ],{duration:450,fill:'forwards'}).finished;
+    }catch(e){}
+  }
+  if(hi) hi.animate(
+    [{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(-4px)'},{transform:'translateX(0)'}],
+    {duration:400});
+  s.textContent='🛡 BLOCKED — the file stays encrypted. Hacker gets nothing.';
+  await _wait(1100);
+  if(sh) sh.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'});
+  try{ await p.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'}).finished; }catch(e){}
+  s.textContent=VIZ_IDLE;
+  vizState.busy=false;
+}
+function vizTick(state){
+  const topTx=(state.transfers||[])[0];
+  const topAtk=(state.attack_log||[])[0];
+  if(vizState.tx===undefined){ vizState.tx = topTx ? topTx.transfer_id : null; }
+  else if(topTx && topTx.transfer_id!==vizState.tx){ vizState.tx=topTx.transfer_id; vizTransfer(topTx); }
+  if(vizState.atk===undefined){ vizState.atk = topAtk ? topAtk.seq : 0; }
+  else if(topAtk && topAtk.seq!==vizState.atk){ vizState.atk=topAtk.seq; vizAttack(); }
+}
+
 function renderMonitor(state){
   const sum = state.attack_summary || {transfers:0, attempts:0, blocked:0, leaked:0, hacker_caught:false};
   const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
@@ -592,6 +673,7 @@ function renderMonitor(state){
         +'<p>'+escapeHtml(a.detail||'')+'</p></div>';
     }).join('') : '<div class="empty">No attacks yet.</div>';
   }
+  vizTick(state);
 }
 
 function render(state){
