@@ -200,12 +200,14 @@
 <script>
 const ROLE='monitor';
 
-function _store(k,v){ try{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){} }
-function _read(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+let _memToken=null;
+function _store(k,v){ _memToken=v; try{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){} }
+function _read(k){ if(_memToken) return _memToken; try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function _token(){ return _read('bl_token_'+ROLE); }
 function applyLoginGate(){
   const ov=document.getElementById('loginOverlay');
   if(_token()){ ov.style.display='none'; return; }
+  if(ov.style.display==='flex') return; /* already showing: never wipe the PIN being typed */
   document.getElementById('loginPin').value='';
   document.getElementById('loginError').textContent='';
   ov.style.display='flex';
@@ -380,6 +382,7 @@ function render(state){
   vizTick(state);
 }
 async function refresh(){
+  if(!_token()){ applyLoginGate(); return; }
   try{
     render(await api('/api/state'));
     document.getElementById('liveBadge').innerHTML='<span class="dot"></span>LIVE — connected';
