@@ -46,7 +46,7 @@
   pre{background:#0a1526;border:1px solid #22365e;border-radius:10px;padding:12px;font-size:12px;line-height:1.55;overflow:auto;max-height:320px;white-space:pre-wrap;word-break:break-word}
   .feed{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto}
   .ev{background:#0d1930;border:1px solid #243a63;border-left:4px solid #2563eb;border-radius:8px;padding:10px 12px}
-  .ev.receipt{border-left-color:#16a34a}.ev.rejected{border-left-color:#dc2626}.ev.tamper{border-left-color:#f59e0b}
+  .ev.receipt{border-left-color:#16a34a}.ev.rejected{border-left-color:#dc2626}.ev.tamper{border-left-color:#f59e0b}.ev.attack{border-left-color:#a855f7}
   .ev b{font-size:13px}.ev small{color:#64748b;display:block;margin-top:2px}
   .ev p{color:#a9bdd8;font-size:12px;margin-top:4px;line-height:1.5}
   table{width:100%;border-collapse:collapse;font-size:12px}
@@ -156,6 +156,32 @@
     </div>
 
     <section class="card">
+      <h2>🥷 Hacker Attack Simulator — “Steal the file from the network”</h2>
+      <p><b>Demo story:</b> a hacker sits on the network between Bank A and Bank B and tries to steal the
+      reconciliation file <i>while it is transferring</i>. First run a normal transfer (steps 1–4 above),
+      then press the hacker buttons in order and watch every attempt fail. This is the proof that
+      BankLink-PQ protects the data in transit.</p>
+      <ol style="margin:12px 0 4px 20px;color:#a9bdd8;font-size:13px;line-height:1.7">
+        <li><b>👀 Sniff</b> — hacker captures packets off the wire. He gets ciphertext + metadata only.</li>
+        <li><b>🔓 Try to decrypt</b> — hacker tries to open the stolen file with his own keys / guessed keys. Fails.</li>
+        <li><b>🔀 MITM</b> — hacker secretly modifies the file in transit. Bank B detects + rejects it.</li>
+        <li><b>🎭 Fake Bank</b> — hacker pretends to be Bank A. Bank B checks the signature → blocked.</li>
+        <li><b>↻ Replay</b> — hacker re-sends the stolen copy later. One-use transfers → blocked.</li>
+      </ol>
+      <div class="rowbtns">
+        <button class="red small" onclick="attack('sniff')">👀 1 · Sniff transfer (hacker view)</button>
+        <button class="red small" onclick="attack('decrypt')">🔓 2 · Try to decrypt stolen file</button>
+        <button class="red small" onclick="attack('mitm')">🔀 3 · MITM: modify in transit</button>
+        <button class="red small" onclick="attack('impersonate')">🎭 4 · Fake Bank impersonation</button>
+        <button class="red small" onclick="attack('replay')">↻ 5 · Replay stolen envelope</button>
+      </div>
+      <h3>🥷 Hacker View — exactly what the attacker captured (drag this in front of judges)</h3>
+      <pre id="hackerView">// No attack yet. Run steps 1–4 first, then click “👀 Sniff transfer”.</pre>
+      <div class="result" id="attackResult"></div>
+      <p class="hint" style="margin-top:10px">Honest note: a network hacker CAN see metadata (who sent, filename, size, timing, document hash). What he cannot get is the document content — amounts/entries stay encrypted (see attack 2). That is the protection BankLink-PQ claims: confidentiality + integrity + authenticity in transit.</p>
+    </section>
+
+    <section class="card">
       <h2>📦 Transfer History &amp; Envelope Inspector</h2>
       <p style="margin-bottom:10px">Ciphertext + signature prefixes are what actually travelled Bank A → Bank B. Plaintext is only visible after Bank B decrypts.</p>
       <div id="history"><p class="hint">No transfers yet.</p></div>
@@ -181,8 +207,8 @@ const DEFAULT_DOC = {
 };
 document.getElementById('doc').value = JSON.stringify(DEFAULT_DOC, null, 2);
 document.getElementById('urlHint').textContent =
-  location.pathname === '/bank-a' ? 'This laptop: BANK A' :
-  location.pathname === '/bank-b' ? 'This laptop: BANK B' : 'Observer — open /bank-a and /bank-b on the two laptops';
+  location.pathname === '/bank-a' ? 'This screen: BANK A (1 laptop is enough — use the tabs)' :
+  location.pathname === '/bank-b' ? 'This screen: BANK B (1 laptop is enough — use the tabs)' : 'Observer — 1 laptop: use the tabs above · 2nd laptop optional for drama';
 
 let ROLE = 'observer';
 let currentFilename = 'reconciliation.json';
@@ -268,6 +294,50 @@ async function tamper(scenario){
   }catch(e){
     el.className='result err';
     el.innerHTML='❌ '+escapeHtml(errText(e));
+  }
+  await refresh();
+}
+
+async function attack(scenario){
+  const el=document.getElementById('attackResult');
+  const view=document.getElementById('hackerView');
+  try{
+    const res = await api('/api/attack/'+scenario,{method:'POST'});
+    const protectedOk = res.protected || res.blocked;
+    el.className='result '+(protectedOk?'ok':'err');
+    let html='<b>'+escapeHtml(res.title||scenario)+'</b><br>'+escapeHtml(res.detail||'');
+    if(res.attempts){
+      html+='<br><br>'+res.attempts.map(a=>
+        (a.success?'❌ UNEXPECTED SUCCESS':'🛡 FAILED')+' — <b>'+escapeHtml(a.method)+'</b><br>'+escapeHtml(a.detail)
+      ).join('<br>');
+    }
+    if(res.stages){
+      html+='<br><br>'+res.stages.map(s=>
+        '<b>'+escapeHtml(s.result)+'</b> — '+escapeHtml(s.check)+'<br>'+escapeHtml(s.detail)
+      ).join('<br>');
+    }
+    el.innerHTML=html;
+
+    if(scenario==='sniff' && res.on_the_wire){
+      view.textContent =
+        '=== WHAT THE HACKER CAPTURED ON THE WIRE (transfer '+res.transfer_id+') ===\n'
+        + JSON.stringify(res.on_the_wire,null,2)
+        + '\n\nHacker CAN read:\n- ' + (res.what_hacker_can_read||[]).join('\n- ')
+        + '\n\nHacker CANNOT read:\n- ' + (res.what_hacker_cannot_read||[]).join('\n- ')
+        + '\n\nDocument content leaked? ' + (res.document_leaked ? 'YES ⚠' : 'NO ✓ (checked byte-for-byte)');
+    } else if(res.attempts){
+      view.textContent =
+        '=== HACKER DECRYPTION ATTEMPTS on '+res.transfer_id+' ===\n\n'
+        + res.attempts.map(a=>(a.success?'[SUCCESS?!] ':'[FAILED] ')+a.method+'\n  -> '+a.detail).join('\n\n')
+        + '\n\nResult: document recovered? ' + (res.document_recovered ? 'YES ⚠' : 'NO ✓');
+    } else if(res.stages){
+      view.textContent =
+        '=== HACKER ATTACK: '+scenario.toUpperCase()+' ===\n\n'
+        + res.stages.map(s=>'['+s.result+'] '+s.check+'\n  -> '+s.detail).join('\n\n');
+    }
+  }catch(e){
+    el.className='result err';
+    el.innerHTML='❌ '+escapeHtml(errText(e))+'<br><span style="opacity:.8">Hint: run a successful transfer (steps 1–4) first — the hacker needs something to steal.</span>';
   }
   await refresh();
 }

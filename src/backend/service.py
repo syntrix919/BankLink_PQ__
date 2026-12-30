@@ -12,10 +12,13 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .crypto import (
     PROFILE,
@@ -202,17 +205,17 @@ class BankLinkService:
             result = self.receive_locked(transfer_id)
             return result
 
-    def receive_locked(self, transfer_id: str) -> dict[str, Any]:
-        """Bank B side. Caller must hold the lock."""
-        rec = self.transfers.get(transfer_id)
-        if not rec or rec["status"] != "in_transit":
-            raise ProtocolError("not_in_transit", "Transfer not found or already processed", 404)
-        envelope = rec["envelope"]
+    def _bank_b_verify_decrypt(self, envelope: dict[str, Any]) -> Any:
+        """Bank B's receiver pipeline for any envelope copy. Caller holds lock.
+
+        Order matters (defence in depth): 1) ML-DSA-87 signature over the
+        whole envelope 2) expiry 3) hybrid decryption (AES-GCM tag also
+        binds the header as AAD) 4) SHA-384 hash 5) RFC 8785 canonical.
+        Raises ProtocolError at the first failed check.
+        """
         header = envelope["header"]
         signed_part = {k: v for k, v in envelope.items() if k != "signature_b64"}
         if not verify_signature(self.bank_a.mldsa_pub, signed_part, envelope["signature_b64"]):
-            rec["status"] = "rejected"
-            self._event("rejected", f"REJECTED {transfer_id}", "ML-DSA-87 signature check failed")
             raise ProtocolError("bad_signature", "Envelope signature verification failed")
         self._check_expiry(header, "Transfer envelope")
         try:
@@ -220,22 +223,30 @@ class BankLinkService:
                 receiver=self.bank_b, header=header,
                 ciphertext_b64=envelope["ciphertext_b64"])
         except Exception as exc:
-            rec["status"] = "rejected"
-            self._event("rejected", f"REJECTED {transfer_id}", f"Decryption failed: {exc}")
             raise ProtocolError("decrypt_failed", f"Hybrid decryption failed: {exc}")
         if sha384_hex(plaintext) != header["document_sha384"]:
-            rec["status"] = "rejected"
-            self._event("rejected", f"REJECTED {transfer_id}", "Document SHA-384 mismatch")
             raise ProtocolError("hash_mismatch", "Document hash mismatch")
         try:
             document = json.loads(plaintext.decode("utf-8"))
         except Exception:
-            rec["status"] = "rejected"
             raise ProtocolError("invalid_document", "Decrypted payload is not valid JSON")
         if plaintext != canonical(document):
-            rec["status"] = "rejected"
-            self._event("rejected", f"REJECTED {transfer_id}", "Plaintext is not RFC 8785 canonical")
             raise ProtocolError("non_canonical", "Plaintext is not RFC 8785 canonical JSON")
+        return document
+
+    def receive_locked(self, transfer_id: str) -> dict[str, Any]:
+        """Bank B side. Caller must hold the lock."""
+        rec = self.transfers.get(transfer_id)
+        if not rec or rec["status"] != "in_transit":
+            raise ProtocolError("not_in_transit", "Transfer not found or already processed", 404)
+        envelope = rec["envelope"]
+        header = envelope["header"]
+        try:
+            document = self._bank_b_verify_decrypt(envelope)
+        except ProtocolError as exc:
+            rec["status"] = "rejected"
+            self._event("rejected", f"REJECTED {transfer_id}", exc.message)
+            raise
 
         receipt: dict[str, Any] = {
             "type": "RECEIPT",
@@ -362,6 +373,311 @@ class BankLinkService:
                     f"Bank B decrypted {transfer_id} but rejected non-canonical JSON")
         return {"scenario": "non_canonical_json", "blocked": blocked, "detail": detail,
                 "transfer_id": transfer_id}
+
+    # ------------------------------------------------------------- hacker lab
+    def _latest_captured(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        rec = self._latest_received()
+        return rec, copy.deepcopy(rec["envelope"])
+
+    def hacker_sniff(self) -> dict[str, Any]:
+        """Attack 1 — passive eavesdropper captures the envelope on the wire.
+
+        Shows exactly what a network attacker (someone sniffing the LAN /
+        Wi-Fi between Bank A and Bank B) can and cannot read.
+        """
+        with self.lock:
+            rec, envelope = self._latest_captured()
+            header = envelope["header"]
+            raw_ct = b64d(envelope["ciphertext_b64"])
+            document = rec["received_document"] or {}
+            leaked = canonical(document) in raw_ct if document else False
+            visible_header = {
+                k: header.get(k) for k in (
+                    "type", "transfer_id", "offer_id", "request_id", "profile",
+                    "sender", "receiver", "purpose", "document_type", "filename",
+                    "document_sha384", "created_at", "expires_at",
+                )
+            }
+            result = {
+                "attack": "sniff",
+                "title": "🥷 Hacker sniffed the transfer on the network",
+                "blocked": False,
+                "protected": True,
+                "document_leaked": leaked,
+                "transfer_id": header["transfer_id"],
+                "captured_at": _iso(_now()),
+                "on_the_wire": {
+                    "header_visible_to_network": visible_header,
+                    "ml_kem_ciphertext_b64_prefix": header["ml_kem_ciphertext_b64"][:64] + "…",
+                    "ml_kem_ciphertext_len": len(b64d(header["ml_kem_ciphertext_b64"])),
+                    "x25519_ephemeral_public_b64": header["x25519_ephemeral_public_b64"],
+                    "kdf_salt_b64": header["kdf_salt_b64"],
+                    "nonce_b64": header["nonce_b64"],
+                    "ciphertext_b64_prefix": envelope["ciphertext_b64"][:96] + "…",
+                    "ciphertext_len": len(raw_ct),
+                    "signature_b64_prefix": envelope["signature_b64"][:96] + "…",
+                },
+                "what_hacker_can_read": [
+                    "Metadata: sender, receiver, filename, timestamps, expiry, sizes",
+                    "SHA-384 hash of the document (a fingerprint — not the document)",
+                    "ML-KEM ciphertext + X25519 ephemeral PUBLIC key + salt + nonce (all public-by-design)",
+                    "AES-GCM ciphertext: random-looking bytes, not JSON",
+                ],
+                "what_hacker_cannot_read": [
+                    "Entries, amounts, account references — the actual document",
+                    "The AES-256 key: it is derived (HKDF-SHA-384) from the ML-KEM shared secret, "
+                    "which only Bank B's ML-KEM-1024 private key can decapsulate, plus an X25519 "
+                    "shared secret needing a private key the hacker does not have",
+                ],
+                "detail": (
+                    "Hacker captured the envelope from the wire but got only ciphertext + "
+                    "metadata. Document content leaked: NO (checked byte-for-byte)."
+                ),
+            }
+            self._event(
+                "attack", "🥷 HACKER SNIFFED TRANSFER (passive)",
+                f"Captured envelope {header['transfer_id']} on the wire — "
+                "document content NOT readable, only ciphertext + metadata")
+            return result
+
+    def hacker_try_decrypt(self) -> dict[str, Any]:
+        """Attack 2 — hacker who stole the ciphertext tries to decrypt it."""
+        with self.lock:
+            _, envelope = self._latest_captured()
+            header = envelope["header"]
+            raw_ct = b64d(envelope["ciphertext_b64"])
+            attempts: list[dict[str, Any]] = []
+
+            # 2a: treat the captured bytes as if they were the file itself
+            try:
+                json.loads(raw_ct.decode("utf-8"))
+                attempts.append({"method": "Read ciphertext bytes directly as the JSON file",
+                                 "success": True, "detail": "Parsed as JSON?!"})
+            except Exception as exc:
+                attempts.append({
+                    "method": "Read ciphertext bytes directly as the JSON file",
+                    "success": False,
+                    "detail": f"Not JSON — {len(raw_ct)} ciphertext bytes starting "
+                              f"{raw_ct[:12].hex()}… ({type(exc).__name__})",
+                })
+
+            # 2b: attacker's own ML-KEM-1024 + X25519 keypair (wrong secrets)
+            eve = InstitutionKeys("hacker-eve", "Hacker Eve (attacker)")
+            try:
+                hybrid_decrypt(receiver=eve, header=header,
+                               ciphertext_b64=envelope["ciphertext_b64"])
+                attempts.append({"method": "Decrypt with attacker's own ML-KEM/X25519 keys",
+                                 "success": True, "detail": "Decrypted?!"})
+            except Exception as exc:
+                attempts.append({
+                    "method": "Decrypt with attacker's own ML-KEM-1024 + X25519 keys",
+                    "success": False,
+                    "detail": "ML-KEM decapsulation with the wrong private key gives a wrong "
+                              "shared secret → wrong HKDF key → AES-GCM authentication tag "
+                              f"fails ({type(exc).__name__})",
+                })
+
+            # 2c: guess a random AES-256 key
+            try:
+                AESGCM(os.urandom(32)).decrypt(
+                    b64d(header["nonce_b64"]), raw_ct, canonical(header))
+                attempts.append({"method": "Guess / brute-force a random AES-256 key",
+                                 "success": True, "detail": "Decrypted?!"})
+            except Exception as exc:
+                attempts.append({
+                    "method": "Guess a random AES-256 key (1 try)",
+                    "success": False,
+                    "detail": f"AES-GCM tag verification fails ({type(exc).__name__}) — "
+                              "the real key comes from ML-KEM decapsulation, which needs "
+                              "Bank B's private key",
+                })
+
+            blocked = all(not a["success"] for a in attempts)
+            self._event(
+                "attack", "🥷 HACKER TRIED TO DECRYPT STOLEN FILE",
+                f"{len(attempts)} decryption attempts on {header['transfer_id']} — "
+                "all failed, document NOT recovered")
+            return {
+                "attack": "decrypt",
+                "title": "🔓 Hacker tried to decrypt the stolen file",
+                "blocked": blocked,
+                "document_recovered": not blocked,
+                "transfer_id": header["transfer_id"],
+                "attempts": attempts,
+                "detail": ("All decryption attempts failed. Without Bank B's ML-KEM-1024 "
+                           "private key (and an X25519 private key) the HKDF-SHA-384 key "
+                           "cannot be derived, so AES-256-GCM cannot be opened."),
+            }
+
+    def hacker_mitm(self) -> dict[str, Any]:
+        """Attack 3 — man-in-the-middle modifies the envelope in transit."""
+        with self.lock:
+            _, envelope = self._latest_captured()
+            header = envelope["header"]
+            tampered = copy.deepcopy(envelope)
+            raw = bytearray(b64d(tampered["ciphertext_b64"]))
+            raw[min(10, len(raw) - 1)] ^= 0xFF
+            tampered["ciphertext_b64"] = b64e(bytes(raw))
+            tampered["header"]["filename"] = "stolen-modified.json"
+            stages: list[dict[str, Any]] = []
+            try:
+                self._bank_b_verify_decrypt(tampered)
+                stages.append({"check": "Bank B ML-DSA-87 signature check (real pipeline)",
+                               "result": "passed?!", "detail": "Tampered envelope accepted?!"})
+                blocked = False
+            except ProtocolError as exc:
+                stages.append({"check": "Bank B ML-DSA-87 signature check (real pipeline)",
+                               "result": "BLOCKED",
+                               "detail": f"Rejected before decryption ({exc.code}): the "
+                                         "modified ciphertext/header no longer matches "
+                                         "Bank A's signature"})
+                blocked = True
+            # Defence in depth: even bypassing the signature, AES-GCM tag/AAD fails.
+            try:
+                hybrid_decrypt(receiver=self.bank_b, header=tampered["header"],
+                               ciphertext_b64=tampered["ciphertext_b64"])
+                stages.append({"check": "AES-256-GCM tag check (defence in depth)",
+                               "result": "passed?!", "detail": "Tampered data decrypted?!"})
+                blocked = False
+            except Exception as exc:
+                stages.append({"check": "AES-256-GCM tag check (defence in depth)",
+                               "result": "BLOCKED",
+                               "detail": f"Authentication tag / header AAD mismatch "
+                                         f"({type(exc).__name__})"})
+            self._event(
+                "attack", "🥷 MITM MODIFIED ENVELOPE IN TRANSIT",
+                f"Changed ciphertext byte + filename on {header['transfer_id']} — "
+                "Bank B rejected it (signature + AES-GCM tag)")
+            return {
+                "attack": "mitm",
+                "blocked": blocked,
+                "transfer_id": header["transfer_id"],
+                "stages": stages,
+                "detail": ("Man-in-the-middle modification blocked twice: Bank A's "
+                           "ML-DSA-87 signature no longer matches, and the AES-256-GCM "
+                           "tag/AAD would also fail. Bank B never decrypts altered data."),
+            }
+
+    def hacker_impersonate(self) -> dict[str, Any]:
+        """Attack 4 — hacker pretends to be Bank A ('fake bank')."""
+        with self.lock:
+            eve = InstitutionKeys("hacker-eve", "Hacker Eve (attacker)")
+            stages: list[dict[str, Any]] = []
+
+            # 4a: forged REQUEST claiming to be bank-a, signed with Eve's key
+            forged_req: dict[str, Any] = {
+                "type": "REQUEST", "request_id": f"req-{uuid.uuid4().hex[:16]}",
+                "profile": PROFILE, "sender": "bank-a", "receiver": "bank-b",
+                "purpose": "reconciliation-exchange",
+                "document_type": "reconciliation_json", "filename": "fake.json",
+                "created_at": _iso(_now()),
+                "expires_at": _iso(_now() + timedelta(seconds=300)),
+                "nonce": uuid.uuid4().hex,
+            }
+            forged_sig = eve.sign(forged_req)
+            req_ok = verify_signature(self.bank_a.mldsa_pub, forged_req, forged_sig)
+            stages.append({
+                "check": "Forged REQUEST — Bank B verifies ML-DSA-87 signature against Bank A's directory public key",
+                "result": "passed?!" if req_ok else "BLOCKED",
+                "detail": ("Hacker signed with Eve's ML-DSA-87 private key, but Bank B "
+                           "checks against Bank A's real public key → mismatch" if not req_ok
+                           else "Forged request accepted?!"),
+            })
+
+            # 4b: forged TRANSFER to Bank B, encrypted correctly but signed by Eve.
+            # Encryption alone is NOT enough — Bank B demands Bank A's signature.
+            fake_doc = {
+                "document_type": "reconciliation_json",
+                "entries": [{"entry_id": "FAKE-001", "amount": "999999.00",
+                             "status": "matched"}],
+                "note": "created by hacker impersonating Bank A",
+            }
+            latest_offer = next((o["offer_id"] for o in reversed(self.offers.values())),
+                                "off-forged")
+            fake_header = {
+                "type": "TRANSFER", "transfer_id": f"tx-{uuid.uuid4().hex[:16]}",
+                "offer_id": latest_offer, "request_id": forged_req["request_id"],
+                "profile": PROFILE, "sender": "bank-a", "receiver": "bank-b",
+                "purpose": "reconciliation-exchange",
+                "document_type": "reconciliation_json", "filename": "fake.json",
+                "document_sha384": sha384_hex(canonical(fake_doc)),
+                "created_at": _iso(_now()),
+                "expires_at": _iso(_now() + timedelta(seconds=180)),
+            }
+            hdr, ct_b64 = hybrid_encrypt(
+                sender_x25519_priv=eve.x25519_priv, receiver=self.bank_b,
+                header=fake_header, plaintext_canonical=canonical(fake_doc))
+            forged_env: dict[str, Any] = {
+                "header": hdr, "ciphertext_b64": ct_b64,
+                "ciphertext_len": len(b64d(ct_b64)),
+                "plaintext_len": len(canonical(fake_doc)),
+            }
+            forged_env["signature_b64"] = eve.sign(forged_env)
+            try:
+                self._bank_b_verify_decrypt(forged_env)
+                stages.append({"check": "Forged TRANSFER — Bank B receiver pipeline",
+                               "result": "passed?!", "detail": "Fake transfer accepted?!"})
+                transfer_blocked = False
+            except ProtocolError as exc:
+                stages.append({"check": "Forged TRANSFER — Bank B demands Bank A's ML-DSA-87 signature",
+                               "result": "BLOCKED",
+                               "detail": f"Rejected ({exc.code}) before decryption — even "
+                                         "though it was encrypted to Bank B, Eve cannot "
+                                         "forge Bank A's signature"})
+                transfer_blocked = True
+
+            blocked = (not req_ok) and transfer_blocked
+            self._event(
+                "attack", "🥷 HACKER IMPERSONATED BANK A (fake bank)",
+                "Forged REQUEST + forged TRANSFER signed with attacker's keys — "
+                "Bank B blocked both (needs Bank A's real ML-DSA-87 signature)")
+            return {
+                "attack": "impersonate",
+                "title": "🎭 Hacker posed as Bank A (fake bank)",
+                "blocked": blocked,
+                "stages": stages,
+                "detail": ("Impersonation blocked: anyone can encrypt TO Bank B, but only "
+                           "Bank A's ML-DSA-87 private key can sign as Bank A. Bank B "
+                           "verifies against the trusted directory public key."),
+            }
+
+    def hacker_replay(self) -> dict[str, Any]:
+        """Attack 5 — hacker re-sends a previously captured envelope."""
+        with self.lock:
+            rec, envelope = self._latest_captured()
+            tid = envelope["header"]["transfer_id"]
+            blocked = tid in self.seen_transfer_ids and rec["status"] != "in_transit"
+            detail = (
+                f"Blocked: Bank B already processed {tid} (status: {rec['status']}). "
+                "transfer_id is burned and the OFFER was one-use — a re-sent copy is "
+                "rejected before decryption, so the stolen envelope is useless."
+                if blocked else "Replay was not applicable (transfer still in transit)."
+            )
+            self._event("attack", "🥷 HACKER REPLAYED STOLEN ENVELOPE",
+                        detail)
+            return {
+                "attack": "replay",
+                "title": "↻ Hacker replayed the stolen envelope",
+                "blocked": blocked,
+                "transfer_id": tid,
+                "stages": [{"check": "Bank B replay / one-use check",
+                            "result": "BLOCKED" if blocked else "n/a",
+                            "detail": detail}],
+                "detail": detail,
+            }
+
+    def run_attack(self, scenario: str) -> dict[str, Any]:
+        handlers = {
+            "sniff": self.hacker_sniff,
+            "decrypt": self.hacker_try_decrypt,
+            "mitm": self.hacker_mitm,
+            "impersonate": self.hacker_impersonate,
+            "replay": self.hacker_replay,
+        }
+        fn = handlers.get(scenario)
+        if not fn:
+            raise ProtocolError("unknown_attack", f"Unknown attack: {scenario}", 404)
+        return fn()
 
     # ----------------------------------------------------------------- state
     def state(self) -> dict[str, Any]:

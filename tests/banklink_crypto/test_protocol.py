@@ -88,3 +88,52 @@ def test_tamper_lab_blocks_every_scenario(scenario):
     res = client.post(f"/api/tamper/{scenario}")
     assert res.status_code == 200, res.text
     assert res.json()["blocked"] is True, res.json()
+
+
+def test_hacker_sniff_leaks_no_document_content():
+    client = TestClient(app)
+    _run_flow(client)
+    res = client.post("/api/attack/sniff")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["protected"] is True
+    assert body["document_leaked"] is False
+    wire = body["on_the_wire"]
+    # Sensitive markers must not appear anywhere in what crossed the wire.
+    assert "E-1" not in wire["ciphertext_b64_prefix"]
+    assert "100.00" not in wire["ciphertext_b64_prefix"]
+
+
+def test_hacker_decrypt_attempts_all_fail():
+    client = TestClient(app)
+    _run_flow(client)
+    res = client.post("/api/attack/decrypt")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["blocked"] is True
+    assert body["document_recovered"] is False
+    assert body["attempts"] and all(not a["success"] for a in body["attempts"])
+
+
+@pytest.mark.parametrize("scenario", ["mitm", "impersonate", "replay"])
+def test_hacker_mitm_impersonate_replay_blocked(scenario):
+    client = TestClient(app)
+    _run_flow(client)
+    res = client.post(f"/api/attack/{scenario}")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["blocked"] is True, body
+    assert body["stages"] and all(s["result"] == "BLOCKED" for s in body["stages"])
+
+
+def test_single_process_ui_pages_and_no_second_laptop_needed():
+    """One server / one browser must be enough: all roles served by one app."""
+    client = TestClient(app)
+    for path in ("/", "/bank-a", "/bank-b"):
+        res = client.get(path)
+        assert res.status_code == 200, path
+        assert "BankLink-PQ" in res.text
+    html = client.get("/").text
+    # Role tabs let one person play Bank A, Bank B and Observer on one screen.
+    for marker in ("Bank A — Sender", "Bank B — Receiver", "Observer", "Hacker Attack Simulator"):
+        assert marker in html, marker

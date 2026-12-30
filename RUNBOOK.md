@@ -15,6 +15,8 @@ python run.py
 Open http://127.0.0.1:8000 (Observer) · /bank-a (Bank A sender) · /bank-b (Bank B receiver)
 - Probe SUCCESS = `"exact_profile_ready": true` (all ML-KEM-1024, ML-DSA-87, X25519, AES-256-GCM, HKDF-SHA-384, SHA-384, JCS probes true). If false, your cryptography/OpenSSL build lacks a primitive — record versions from the JSON output.
 - Demo flow in UI: Bank A edits/uploads a JSON file -> Send signed REQUEST -> Bank B (inbox) Verify & issue OFFER -> Bank A Encrypt & send TRANSFER -> Bank B decrypts live + signed RECEIPT. Then Tamper Lab (replay / flip_ciphertext / corrupt_signature / tamper_header / non_canonical_json / expired) — every attack must be blocked.
+- ONE laptop is enough: Bank A / Bank B / Observer are tabs on the same page (and the same works on the Vercel link). A second laptop is OPTIONAL presentation only (see section 3) — the app never requires two laptops.
+- Hacker Lab (Observer page, after a transfer): Sniff (wire capture = ciphertext+metadata, document NOT leaked) -> Decrypt (attacker's own ML-KEM/X25519 keys + guessed AES key all fail) -> MITM modify (blocked by ML-DSA-87 signature + AES-GCM tag) -> Fake Bank impersonation (blocked: needs Bank A's real ML-DSA-87 signature) -> Replay (blocked: burned transfer_id + one-use offer). Metadata IS visible to a network observer — say so honestly; document content is the protected part.
 
 ## 2) Tests
 ```bash

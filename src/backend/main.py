@@ -10,6 +10,7 @@ Routes
   POST /api/offer            -> Bank B: verified one-use OFFER
   POST /api/transfer         -> Bank A: hybrid-encrypted TRANSFER, Bank B RECEIPT
   POST /api/tamper/{scenario}-> Tamper Lab attacks (receiver must block)
+  POST /api/attack/{scenario}-> Hacker Lab: sniff / decrypt / mitm / impersonate / replay
   POST /api/reset            -> fresh keys/state (demo only)
 """
 
@@ -96,6 +97,11 @@ async def create_transfer(request: Request) -> dict:
 @app.post("/api/tamper/{scenario}")
 async def tamper(scenario: str) -> dict:
     return _guard(service.run_tamper, scenario)
+
+
+@app.post("/api/attack/{scenario}")
+async def attack(scenario: str) -> dict:
+    return _guard(service.run_attack, scenario)
 
 
 @app.post("/api/reset")
