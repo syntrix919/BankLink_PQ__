@@ -176,8 +176,8 @@ Prerequisites: Python 3.11+ / 3.12 recommended.
 5. Open the dashboards — **three-laptop setup:**
    - **Laptop 1 — Bank A:** `http://<presenter-LAN-IP>:8000/bank-a` → login (**PIN 1111**) → Bank A dashboard only. Paste your file content (Ctrl+V) or upload a .json file, then send.
    - **Laptop 2 — Bank B:** `http://<presenter-LAN-IP>:8000/bank-b` → login (**PIN 2222**) → Bank B dashboard only. Issue the OFFER, watch the decrypted document + RECEIPT arrive live.
-   - **Laptop 3 — Attacker:** `http://<presenter-LAN-IP>:8000/attack` → Hacker Attack Simulator (Sniff / Decrypt / MITM / Fake Bank / Replay).
-   - **Judge screen — Security Monitor:** `http://<presenter-LAN-IP>:8000/monitor` → live verdict (caught & blocked vs data leaked), stats, attack log, activity feed, Tamper Lab.
+   - **Laptop 3 — Attacker:** `http://<presenter-LAN-IP>:8000/attack` → login (**PIN 9999**) → Hacker Attack Simulator only (Sniff / Decrypt / MITM / Fake Bank / Replay).
+   - **Judge screen — Security Monitor:** `http://<presenter-LAN-IP>:8000/monitor` → login (**PIN 7777**) → live verdict (caught & blocked vs data leaked), stats, attack log, activity feed. Each laptop screen is locked to its own dashboard; logins are verified server-side with per-role tokens.
    - **Observer (optional presenter screen):** `http://<presenter-LAN-IP>:8000/` — sees everything.
 6. Demo flow: Laptop 1 (Bank A login) pastes/uploads the file → **Send signed REQUEST** → Laptop 2 (Bank B login) **Verify & issue OFFER** → Laptop 1 **Encrypt & send TRANSFER** → Laptop 2 decrypts live + signed **RECEIPT** → Laptop 3 attacks (Sniff/Decrypt/MITM/Fake Bank/Replay) while its Security Monitor shows the verdict, and Tamper Lab scenarios (replay, flip_ciphertext, corrupt_signature, tamper_header, non_canonical_json, expired) are all blocked.
 
