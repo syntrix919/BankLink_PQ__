@@ -1,21 +1,42 @@
-"""BankLink-PQ FastAPI app: serves the Bank A / Bank B dashboards and API.
+"""BankLink-PQ FastAPI app: serves the four dashboards and the API.
 
-Routes
-  GET  /  /bank-a  /bank-b  /attack  /monitor -> dashboard (same SPA, role preselected by path)
-  GET  /api/health
-  GET  /api/probe            -> crypto capability probe
-  GET  /api/directory        -> Bank A / Bank B public-key directory
-  GET  /api/state            -> requests, offers, transfers, events (for polling)
-  POST /api/request          -> Bank A: signed REQUEST
-  POST /api/offer            -> Bank B: verified one-use OFFER
-  POST /api/transfer         -> Bank A: hybrid-encrypted TRANSFER, Bank B RECEIPT
-  POST /api/tamper/{scenario}-> Tamper Lab attacks (receiver must block)
-  POST /api/attack/{scenario}-> Hacker Lab: sniff / decrypt / mitm / impersonate / replay
-  POST /api/reset            -> fresh keys/state (demo only)
+Dashboards (one SPA, role locked by path — each laptop opens only its own):
+  GET  /bank-a   Bank A sender      (login PIN 1111)
+  GET  /bank-b   Bank B receiver    (login PIN 2222)
+  GET  /attack   Attacker console   (login PIN 9999)
+  GET  /monitor  Security Monitor   (login PIN 7777, judge screen)
+  GET  /         Observer overview  (presenter screen, uses monitor login)
+
+Security model (demo-grade, server-enforced):
+  - POST /api/login {role, pin} -> expiring bearer token (X-Session-Token).
+    PINs come from env (BANKLINK_BANK_A_PIN etc.) with demo defaults.
+  - Role authorization: bank-a only REQUEST/TRANSFER, bank-b only OFFER,
+    attacker only ATTACK/TAMPER, monitor only RESET; STATE needs any token.
+  - Login rate limit: 5 failed attempts / IP / minute -> 429.
+  - Security headers on every response; 1 MB request-body limit;
+    Cache-Control: no-store on API responses; generic 500s (no stack leaks).
+
+API
+  GET  /api/health            public
+  GET  /api/probe             public (capability booleans only)
+  POST /api/login             public (rate-limited)
+  POST /api/logout            any valid token
+  GET  /api/directory         any valid token
+  GET  /api/state             any valid token
+  POST /api/request           bank-a
+  POST /api/offer             bank-b
+  POST /api/transfer          bank-a
+  POST /api/attack/{scenario} attacker
+  POST /api/tamper/{scenario} attacker
+  POST /api/reset             monitor
 """
 
 from __future__ import annotations
 
+import hmac
+import os
+import secrets
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -29,7 +50,88 @@ service = BankLinkService()
 
 _FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
 
+# --------------------------------------------------------------------------
+# Authentication (demo-grade, server-side)
+# --------------------------------------------------------------------------
+ROLE_PINS = {
+    "bank-a": os.environ.get("BANKLINK_BANK_A_PIN", "1111"),
+    "bank-b": os.environ.get("BANKLINK_BANK_B_PIN", "2222"),
+    "attacker": os.environ.get("BANKLINK_ATTACKER_PIN", "9999"),
+    "monitor": os.environ.get("BANKLINK_MONITOR_PIN", "7777"),
+}
+SESSION_TTL_SECONDS = 1800  # 30 minutes
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_SECONDS = 60
 
+SESSIONS: dict[str, dict] = {}          # token -> {role, expires}
+LOGIN_FAILURES: dict[str, list[float]] = {}  # ip -> [timestamps]
+
+
+def _purge_sessions() -> None:
+    now = time.time()
+    for tok in [t for t, s in SESSIONS.items() if s["expires"] < now]:
+        del SESSIONS[tok]
+
+
+def _role_for_token(request: Request) -> str | None:
+    token = request.headers.get("x-session-token", "")
+    if not token:
+        return None
+    _purge_sessions()
+    entry = SESSIONS.get(token)
+    return entry["role"] if entry else None
+
+
+def _require(request: Request, *roles: str) -> str:
+    role = _role_for_token(request)
+    if role is None:
+        raise HTTPException(status_code=401,
+                            detail={"code": "unauthorized", "message": "Login required"})
+    if roles and role not in roles:
+        raise HTTPException(status_code=403,
+                            detail={"code": "forbidden", "message": f"Role '{role}' cannot do this"})
+    return role
+
+
+# --------------------------------------------------------------------------
+# Middleware: security headers, body-size limit, no-store on API
+# --------------------------------------------------------------------------
+MAX_BODY_BYTES = 1_000_000  # 1 MB
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    length = request.headers.get("content-length", "")
+    if length.isdigit() and int(length) > MAX_BODY_BYTES:
+        return JSONResponse(status_code=413,
+                            content={"detail": {"code": "payload_too_large",
+                                                "message": "Request body too large"}})
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    )
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    # Never leak stack traces / internals to clients.
+    return JSONResponse(status_code=500,
+                        content={"detail": {"code": "internal_error",
+                                            "message": "Internal server error"}})
+
+
+# --------------------------------------------------------------------------
+# Pages
+# --------------------------------------------------------------------------
 def _dashboard_html() -> str:
     try:
         return _FRONTEND.read_text(encoding="utf-8")
@@ -46,9 +148,51 @@ def dashboard() -> str:
     return _dashboard_html()
 
 
+# --------------------------------------------------------------------------
+# Auth endpoints
+# --------------------------------------------------------------------------
+@app.post("/api/login")
+async def login(request: Request) -> dict:
+    ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    failures = [t for t in LOGIN_FAILURES.get(ip, []) if now - t < LOGIN_WINDOW_SECONDS]
+    LOGIN_FAILURES[ip] = failures
+    if len(failures) >= LOGIN_MAX_FAILURES:
+        raise HTTPException(status_code=429,
+                            detail={"code": "rate_limited",
+                                    "message": "Too many failed login attempts — wait a minute"})
+    body = await _json_body(request)
+    role = body.get("role")
+    pin = body.get("pin")
+    expected = ROLE_PINS.get(role) if isinstance(role, str) else None
+    if expected is None or not isinstance(pin, str) or not hmac.compare_digest(pin, expected):
+        failures.append(now)
+        service.security_event("Failed login attempt",
+                               f"Role '{role}' from {ip} — wrong PIN")
+        raise HTTPException(status_code=401,
+                            detail={"code": "invalid_pin", "message": "Invalid role or PIN"})
+    LOGIN_FAILURES.pop(ip, None)
+    _purge_sessions()
+    token = secrets.token_urlsafe(32)
+    SESSIONS[token] = {"role": role, "expires": now + SESSION_TTL_SECONDS}
+    service.security_event("Login successful", f"Role '{role}' logged in from {ip}")
+    return {"token": token, "role": role, "expires_in": SESSION_TTL_SECONDS}
+
+
+@app.post("/api/logout")
+async def logout(request: Request) -> dict:
+    _require(request)
+    token = request.headers.get("x-session-token", "")
+    SESSIONS.pop(token, None)
+    return {"status": "logged_out"}
+
+
+# --------------------------------------------------------------------------
+# Public endpoints
+# --------------------------------------------------------------------------
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "service": "BankLink-PQ", "profile": "BLPQ-local-candidate-1"}
+    return {"status": "ok"}
 
 
 @app.get("/api/probe")
@@ -56,13 +200,18 @@ def probe() -> dict:
     return probe_profile()
 
 
+# --------------------------------------------------------------------------
+# Authenticated endpoints
+# --------------------------------------------------------------------------
 @app.get("/api/directory")
-def directory() -> dict:
+def directory(request: Request) -> dict:
+    _require(request)
     return {"banks": [service.bank_a.directory(), service.bank_b.directory()]}
 
 
 @app.get("/api/state")
-def state() -> dict:
+def state(request: Request) -> dict:
+    _require(request)
     return service.state()
 
 
@@ -83,29 +232,35 @@ def _guard(fn, *args):
 
 @app.post("/api/request")
 async def create_request(request: Request) -> dict:
+    _require(request, "bank-a")
     return _guard(service.create_request, await _json_body(request))
 
 
 @app.post("/api/offer")
 async def create_offer(request: Request) -> dict:
+    _require(request, "bank-b")
     return _guard(service.create_offer, await _json_body(request))
 
 
 @app.post("/api/transfer")
 async def create_transfer(request: Request) -> dict:
+    _require(request, "bank-a")
     return _guard(service.create_transfer, await _json_body(request))
 
 
 @app.post("/api/tamper/{scenario}")
-async def tamper(scenario: str) -> dict:
+async def tamper(scenario: str, request: Request) -> dict:
+    _require(request, "attacker")
     return _guard(service.run_tamper, scenario)
 
 
 @app.post("/api/attack/{scenario}")
-async def attack(scenario: str) -> dict:
+async def attack(scenario: str, request: Request) -> dict:
+    _require(request, "attacker")
     return _guard(service.run_attack, scenario)
 
 
 @app.post("/api/reset")
-def reset() -> dict:
+def reset(request: Request) -> dict:
+    _require(request, "monitor")
     return service.reset()

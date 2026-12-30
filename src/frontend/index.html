@@ -9,24 +9,21 @@
     --bg:#070d1a; --panel:#0e1626; --panel2:#0a1220; --border:#1d2b45; --border2:#26395e;
     --text:#e8eef8; --muted:#93a7c4; --faint:#5f7495;
     --blue:#3b82f6; --blue-d:#2563eb; --green:#22c55e; --green-d:#16a34a;
-    --red:#ef4444; --red-d:#b91c1c; --amber:#f59e0b; --purple:#a855f7; --purple-d:#9333ea;
+    --red:#ef4444; --amber:#f59e0b; --purple:#a855f7;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html{scroll-behavior:smooth}
   body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;background:
     radial-gradient(1100px 500px at 50% -10%,#12264a 0%,transparent 60%),var(--bg);color:var(--text);min-height:100vh}
-  ::selection{background:#2563eb66}
   button{font-family:inherit}
   button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 
-  /* ---------- top bar ---------- */
   header.topbar{background:linear-gradient(180deg,#0d1d38,#0a1528);border-bottom:1px solid var(--border);
-    padding:16px 24px;position:sticky;top:0;z-index:20;backdrop-filter:blur(8px)}
+    padding:15px 24px;position:sticky;top:0;z-index:20}
   .topbar-in{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
   .brand{display:flex;align-items:center;gap:14px;min-width:0}
-  .logo{width:46px;height:46px;border-radius:12px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
-    font-size:23px;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 6px 18px rgba(37,99,235,.45)}
-  .brand h1{font-size:21px;letter-spacing:.01em;line-height:1.15}
+  .logo{width:44px;height:44px;border-radius:12px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    font-size:22px;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 6px 18px rgba(37,99,235,.45)}
+  .brand h1{font-size:20px;line-height:1.15}
   .brand p{color:var(--muted);font-size:12.5px;margin-top:2px}
   .topbar-right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:999px;
@@ -39,17 +36,13 @@
   .dot.off{background:var(--red);box-shadow:0 0 8px var(--red)}
 
   .wrap{max-width:1280px;margin:0 auto;padding:22px 18px 48px}
-
-  /* ---------- view switcher ---------- */
-  nav.tabs{display:flex;gap:6px;flex-wrap:wrap;background:#0a1424;border:1px solid var(--border);
-    border-radius:12px;padding:5px;margin-bottom:20px}
+  nav.tabs{display:flex;gap:6px;flex-wrap:wrap;background:#0a1424;border:1px solid var(--border);border-radius:12px;padding:5px;margin-bottom:20px}
   .tab{flex:1 1 auto;padding:10px 14px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);
     cursor:pointer;font-weight:700;font-size:13.5px;transition:all .15s;white-space:nowrap}
   .tab:hover{color:var(--text);background:#12233f}
   .tab.active{background:linear-gradient(180deg,#2f6fed,#2563eb);color:#fff;border-color:#3b82f6;box-shadow:0 4px 14px rgba(37,99,235,.35)}
   .tab.attack-tab.active{background:linear-gradient(180deg,#b04df0,#9333ea);border-color:#a855f7;box-shadow:0 4px 14px rgba(147,51,234,.4)}
 
-  /* ---------- stepper ---------- */
   .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
   @media(max-width:900px){.steps{grid-template-columns:repeat(2,1fr)}}
   @media(max-width:520px){.steps{grid-template-columns:1fr}}
@@ -63,7 +56,6 @@
   .step b{font-size:14.5px;letter-spacing:.06em}
   .step span{display:block;color:var(--faint);font-size:12px;margin-top:5px;line-height:1.5;word-break:break-all}
 
-  /* ---------- cards ---------- */
   .card{background:linear-gradient(180deg,#101b30,#0d1626);border:1px solid var(--border);border-radius:16px;
     padding:22px;margin-bottom:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
   .card-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}
@@ -77,9 +69,8 @@
   @media(max-width:960px){.grid2{grid-template-columns:1fr}}
   .hidden-panel{display:none!important}
 
-  /* ---------- forms & buttons ---------- */
   label{display:block;font-size:11px;font-weight:800;color:var(--faint);margin:16px 0 6px;text-transform:uppercase;letter-spacing:.07em}
-  input[type=text],input[type=password],textarea,select{width:100%;background:var(--panel2);border:1px solid var(--border2);
+  input[type=text],input[type=password],textarea{width:100%;background:var(--panel2);border:1px solid var(--border2);
     color:var(--text);border-radius:10px;padding:11px 12px;font-size:13.5px;transition:border-color .15s}
   input:focus,textarea:focus{border-color:var(--blue)}
   textarea{min-height:160px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.55;font-size:12.5px}
@@ -88,7 +79,6 @@
   button.btn:hover:not(:disabled){filter:brightness(1.12)}
   button.btn:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
   button.btn.green{background:linear-gradient(180deg,#1db954,#16a34a);border-color:#22c55e;box-shadow:0 4px 14px rgba(34,197,94,.25)}
-  button.btn.red{background:linear-gradient(180deg,#d92d2d,#b91c1c);border-color:#ef4444}
   button.btn.purple{background:linear-gradient(180deg,#b04df0,#9333ea);border-color:#a855f7;box-shadow:0 4px 14px rgba(147,51,234,.3)}
   button.btn.grey{background:#1e2c47;border-color:var(--border2);box-shadow:none;color:#c7d6ee}
   button.btn.small{padding:7px 12px;font-size:12.5px;margin-top:0}
@@ -99,23 +89,20 @@
   pre{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:12px;line-height:1.6;
     overflow:auto;max-height:340px;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 
-  /* ---------- terminal (hacker view) ---------- */
   .terminal-head{display:flex;align-items:center;gap:7px;background:#131c2e;border:1px solid var(--border);border-bottom:none;
     border-radius:12px 12px 0 0;padding:10px 14px;font-size:12px;color:var(--muted);margin-top:18px;
     font-family:ui-monospace,Menlo,Consolas,monospace}
   .terminal-head i{width:10px;height:10px;border-radius:50%;display:inline-block}
   pre.terminal{background:#050a12;border:1px solid var(--border);border-radius:0 0 12px 12px;max-height:380px;color:#9fd8a8}
 
-  /* ---------- feed / logs ---------- */
   .feed{display:flex;flex-direction:column;gap:8px;max-height:440px;overflow:auto;padding-right:2px}
   .ev{background:#0c1626;border:1px solid #1c2c4a;border-left:4px solid var(--blue);border-radius:10px;padding:11px 13px}
   .ev.receipt{border-left-color:var(--green)} .ev.rejected{border-left-color:var(--red)}
-  .ev.tamper{border-left-color:var(--amber)} .ev.attack{border-left-color:var(--purple)}
+  .ev.attack{border-left-color:var(--purple)} .ev.security{border-left-color:var(--amber)}
   .ev b{font-size:13px}
   .ev small{color:var(--faint);display:block;margin-top:2px;font-size:11px}
   .ev p{color:var(--muted);font-size:12px;margin-top:4px;line-height:1.55}
 
-  /* ---------- tables & pills ---------- */
   table{width:100%;border-collapse:collapse;font-size:12.5px}
   th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:top}
   th{color:var(--faint);text-transform:uppercase;font-size:10.5px;letter-spacing:.07em}
@@ -125,11 +112,9 @@
   .tag.wait{background:#3a2104;color:#fcd34d;border-color:#92600a}
   .tag.bad{background:#3d0a0a;color:#fca5a5;border-color:#991b1b}
 
-  /* ---------- results / verdict ---------- */
   .result{margin:0 0 18px;border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.65;display:none}
   .result.ok{display:block;background:#052e16;border:1px solid #166534;color:#bbf7d0}
   .result.err{display:block;background:#450a0a;border:1px solid #991b1b;color:#fecaca}
-  .result:not(:empty).ok,.result:not(:empty).err{display:block}
   .verdict{border-radius:14px;padding:20px;font-weight:800;font-size:16.5px;text-align:center;margin-top:14px;line-height:1.55}
   .v-wait{background:#111c2e;color:#cbd5e1;border:1px solid var(--border2)}
   .v-safe{background:linear-gradient(180deg,#07301b,#052e16);color:#86efac;border:1px solid var(--green-d);box-shadow:0 0 0 1px #14532d,0 10px 30px rgba(34,197,94,.15)}
@@ -140,13 +125,11 @@
   .stat span{color:var(--faint);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
 
-  /* ---------- attack rows ---------- */
   .attack-row{display:flex;gap:14px;align-items:center;background:#0c1626;border:1px solid #1c2c4a;border-radius:12px;padding:12px 14px;margin-top:10px}
   .attack-row b{font-size:13.5px}
   .attack-row span{display:block;color:var(--muted);font-size:12px;margin-top:2px}
-  .attack-row button.btn{margin-top:0;flex:0 0 auto;min-width:118px}
+  .attack-row button.btn{flex:0 0 auto;min-width:118px}
 
-  /* ---------- login ---------- */
   .login-overlay{position:fixed;inset:0;background:rgba(3,8,20,.96);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
   .login-card{background:linear-gradient(180deg,#111d33,#0d1626);border:1px solid var(--border2);border-radius:20px;
     padding:34px 30px;width:100%;max-width:410px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
@@ -154,32 +137,33 @@
     background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 10px 26px rgba(37,99,235,.45)}
   .login-card h2{font-size:22px;margin:16px 0 4px;text-align:center}
   .login-card .sub{color:var(--muted);font-size:13px;text-align:center;line-height:1.5}
-  .login-card label{text-align:left}
   .login-brand{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);text-align:center;font-weight:800}
 
   footer{max-width:1280px;margin:0 auto;text-align:center;color:var(--faint);font-size:12px;padding:8px 16px 30px;line-height:1.8}
   .inbox-card{border:1px solid #1c2c4a;border-radius:12px;padding:14px;margin-bottom:10px;background:#0c1626}
   .empty{border:1.5px dashed var(--border2);border-radius:12px;padding:22px;text-align:center;color:var(--faint);font-size:13px}
+  .rowline{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid #1c2c4a;border-radius:10px;
+    padding:10px 12px;margin-bottom:8px;background:#0c1626;font-size:12.5px}
   ::-webkit-scrollbar{width:9px;height:9px} ::-webkit-scrollbar-thumb{background:#24365a;border-radius:6px} ::-webkit-scrollbar-track{background:transparent}
 </style>
 </head>
 <body>
 
-<!-- Bank login gate: Laptop 1 = Bank A, Laptop 2 = Bank B -->
+<!-- Sign-in gate: each laptop signs in as its own role (checked on the server) -->
 <div id="loginOverlay" class="login-overlay" style="display:none">
   <div class="login-card">
     <div class="login-brand">BankLink-PQ · Secure Console</div>
-    <div class="login-logo" style="margin-top:14px">🏦</div>
-    <h2 id="loginTitle">Bank Login</h2>
-    <p class="sub" id="loginSub">Login to your bank dashboard</p>
-    <label for="loginId">Institution ID</label>
+    <div class="login-logo" id="loginIcon" style="margin-top:14px">🔐</div>
+    <h2 id="loginTitle">Sign in</h2>
+    <p class="sub" id="loginSub">Sign in to continue</p>
+    <label for="loginId">Role</label>
     <input type="text" id="loginId" readonly>
     <label for="loginPin">PIN</label>
     <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
     <p class="hint" id="loginHint" style="margin-top:8px"></p>
     <p id="loginError" style="color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px"></p>
-    <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">🔐 Login to Dashboard</button>
-    <p class="hint" style="margin-top:12px;text-align:center">Demo sign-in for the hackathon laptops — each laptop is its own bank.</p>
+    <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">🔐 Sign in</button>
+    <p class="hint" style="margin-top:12px;text-align:center">Demo sign-in for the hackathon laptops.</p>
   </div>
 </div>
 
@@ -202,8 +186,8 @@
 </header>
 
 <div class="wrap">
-  <!-- Four dashboards + overview -->
-  <nav class="tabs" role="tablist">
+  <!-- Dashboard switcher: presenter overview screen only (hidden on locked laptop screens) -->
+  <nav class="tabs" id="roleTabs" role="tablist">
     <button class="tab" data-role="bank-a" onclick="setRole('bank-a')">🏦 Bank A — Sender</button>
     <button class="tab" data-role="bank-b" onclick="setRole('bank-b')">🏦 Bank B — Receiver</button>
     <button class="tab attack-tab" data-role="attack" onclick="setRole('attack')">🥷 Attacker Console</button>
@@ -211,7 +195,7 @@
     <button class="tab" data-role="observer" onclick="setRole('observer')">👁 Observer — Overview</button>
   </nav>
 
-  <!-- Transfer progress -->
+  <!-- Transfer progress (banks + monitor + overview) -->
   <div class="steps" id="stepsRow">
     <div class="step" id="step1"><span class="num">1</span><br><b>REQUEST</b><span id="step1s">Bank A signs a transfer request</span></div>
     <div class="step" id="step2"><span class="num">2</span><br><b>OFFER</b><span id="step2s">Bank B verifies + issues one-use offer</span></div>
@@ -221,14 +205,14 @@
 
   <div class="result" id="mainResult"></div>
 
+  <!-- ============ BANK A — sender only ============ -->
   <div class="grid2" id="bankGrid">
-    <!-- BANK A -->
     <section class="card" id="panelA">
       <div class="card-head">
         <div class="icon">🏦</div>
         <div>
-          <h2>Bank A — Sender</h2>
-          <p>Prepare the reconciliation file and send it securely to Bank B.</p>
+          <h2>Send a file to Bank B</h2>
+          <p>You are Bank A. Prepare and send — nothing else happens here.</p>
         </div>
         <button class="btn grey small" style="margin-left:auto" onclick="logout('bank-a')">↩ Logout</button>
       </div>
@@ -242,35 +226,58 @@
         <div id="fileName" style="margin-top:6px"></div>
       </div>
       <div class="rowbtns">
-        <button class="btn" id="btnRequest" onclick="sendRequest()">1 · Send signed REQUEST</button>
-        <button class="btn green" id="btnTransfer" onclick="sendTransfer()" disabled>3 · Encrypt &amp; send TRANSFER</button>
+        <button class="btn" id="btnRequest" onclick="sendRequest()">Send request</button>
+        <button class="btn green" id="btnTransfer" onclick="sendTransfer()" disabled>Send encrypted file</button>
       </div>
-      <p class="hint" id="bankAHint" style="margin-top:12px">Send a REQUEST first — Bank B issues the OFFER, then TRANSFER unlocks.</p>
-      <h3>Bank A public keys</h3>
-      <pre id="keysA">loading…</pre>
+      <p class="hint" id="bankAHint" style="margin-top:12px">Send a request first — Bank B replies with an offer, then sending unlocks.</p>
+      <h3>Your transfers</h3>
+      <div id="myTransfersA"><div class="empty">Nothing sent yet.</div></div>
     </section>
 
-    <!-- BANK B -->
+    <!-- ============ BANK B — receiver only ============ -->
     <section class="card" id="panelB">
       <div class="card-head">
         <div class="icon">🏛️</div>
         <div>
-          <h2>Bank B — Receiver</h2>
-          <p>Verify requests, issue offers, receive documents.</p>
+          <h2>Files from Bank A</h2>
+          <p>You are Bank B. Accept files and confirm receipt.</p>
         </div>
         <button class="btn grey small" style="margin-left:auto" onclick="logout('bank-b')">↩ Logout</button>
       </div>
       <h3 style="margin-top:6px">Incoming requests</h3>
       <div id="inbox"><div class="empty">No requests yet — they appear here live from Bank A.</div></div>
-      <h3>Latest received document</h3>
+      <h3>Received document</h3>
       <pre id="receivedDoc">// Nothing received yet</pre>
-      <h3>Bank B public keys</h3>
-      <pre id="keysB">loading…</pre>
+      <h3>Receipts you issued</h3>
+      <div id="myReceiptsB"><div class="empty">No receipts yet.</div></div>
     </section>
   </div>
 
-  <div id="observerPanels">
-    <!-- SECURITY MONITOR (judge screen) -->
+  <!-- ============ ATTACKER — hacking only ============ -->
+  <section class="card hidden-panel" id="panelAttack" style="border-color:#3b2055">
+    <div class="card-head">
+      <div class="icon" style="background:#2a1440;border-color:#4c2a72">🥷</div>
+      <div>
+        <h2>Attacker Console</h2>
+        <p>Hacker Attack Simulator — steal the file while it crosses the network.</p>
+      </div>
+      <button class="btn grey small" style="margin-left:auto" onclick="logout('attacker')">↩ Logout</button>
+    </div>
+    <div class="attack-row"><button class="btn purple small" onclick="attack('sniff')">1 · Sniff</button><div><b>Sniff the wire</b><span>Capture the transfer in transit</span></div></div>
+    <div class="attack-row"><button class="btn purple small" onclick="attack('decrypt')">2 · Decrypt</button><div><b>Try to decrypt</b><span>Open the stolen file with attacker keys</span></div></div>
+    <div class="attack-row"><button class="btn purple small" onclick="attack('mitm')">3 · MITM</button><div><b>Modify in transit</b><span>Secretly alter the data mid-transfer</span></div></div>
+    <div class="attack-row"><button class="btn purple small" onclick="attack('impersonate')">4 · Fake Bank</button><div><b>Impersonate Bank A</b><span>Pose as the bank and send forged data</span></div></div>
+    <div class="attack-row"><button class="btn purple small" onclick="attack('replay')">5 · Replay</button><div><b>Replay stolen envelope</b><span>Re-send an old captured transfer</span></div></div>
+    <div class="terminal-head">
+      <i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i>
+      <span style="margin-left:6px">attacker@network — captured traffic</span>
+    </div>
+    <pre class="terminal" id="hackerView">// Run a transfer first (Bank A → Bank B), then press “1 · Sniff”.</pre>
+    <div class="result" id="attackResult" style="margin-top:14px"></div>
+  </section>
+
+  <!-- ============ SECURITY MONITOR — monitoring only (judge screen) ============ -->
+  <div class="hidden-panel" id="panelMonitor">
     <section class="card" id="monitorCard">
       <div class="card-head">
         <div class="icon">🛡</div>
@@ -278,6 +285,7 @@
           <h2>Security Monitor</h2>
           <p>Did we catch the hacker? Live verdict on every attack attempt.</p>
         </div>
+        <button class="btn grey small" style="margin-left:auto" onclick="logout('monitor')">↩ Logout</button>
       </div>
       <div class="verdict v-wait" id="verdictBanner">⏳ Waiting for a hacker attack…</div>
       <div class="stats">
@@ -297,6 +305,7 @@
         <span class="tag">AES-256-GCM · SP 800-38D</span>
         <span class="tag">JSON Canonicalization · RFC 8785</span>
       </div>
+      <button class="btn grey small" onclick="resetDemo()">⟲ Reset demo — fresh keys</button>
     </section>
 
     <div class="grid2">
@@ -311,67 +320,22 @@
         <div class="feed" id="feed" style="margin-top:12px"></div>
       </section>
 
-      <section class="card" id="tamperCard">
+      <section class="card" id="historyCard">
         <div class="card-head">
-          <div class="icon">🧪</div>
+          <div class="icon">📦</div>
           <div>
-            <h2>Tamper Lab</h2>
-            <p>Modified copies must be rejected by Bank B.</p>
+            <h2>Transfers on the wire</h2>
+            <p>Ciphertext and signatures only — never plaintext.</p>
           </div>
         </div>
-        <div class="rowbtns" style="margin-top:12px">
-          <button class="btn red small" onclick="tamper('replay')">↻ replay</button>
-          <button class="btn red small" onclick="tamper('flip_ciphertext')">flip_ciphertext</button>
-          <button class="btn red small" onclick="tamper('corrupt_signature')">corrupt_signature</button>
-          <button class="btn red small" onclick="tamper('tamper_header')">tamper_header</button>
-          <button class="btn red small" onclick="tamper('non_canonical_json')">non_canonical_json</button>
-          <button class="btn red small" onclick="tamper('expired')">expired</button>
-        </div>
-        <div class="result" id="tamperResult" style="margin-top:14px"></div>
-        <h3>Runtime crypto probe</h3>
-        <pre id="probeOut">loading…</pre>
-        <button class="btn grey small" onclick="resetDemo()">⟲ Reset demo — fresh keys</button>
+        <div id="history"><div class="empty">No transfers yet.</div></div>
       </section>
     </div>
-
-    <!-- HACKER CONSOLE -->
-    <section class="card" id="hackerCard" style="border-color:#3b2055">
-      <div class="card-head">
-        <div class="icon" style="background:#2a1440;border-color:#4c2a72">🥷</div>
-        <div>
-          <h2>Hacker Attack Simulator</h2>
-          <p>Try to steal the file while it crosses the network. First run a normal transfer (steps 1–4), then attack.</p>
-        </div>
-      </div>
-      <div class="attack-row"><button class="btn purple small" onclick="attack('sniff')">1 · Sniff</button><div><b>Sniff the wire</b><span>Capture the transfer in transit</span></div></div>
-      <div class="attack-row"><button class="btn purple small" onclick="attack('decrypt')">2 · Decrypt</button><div><b>Try to decrypt</b><span>Open the stolen file with attacker keys</span></div></div>
-      <div class="attack-row"><button class="btn purple small" onclick="attack('mitm')">3 · MITM</button><div><b>Modify in transit</b><span>Secretly alter the data mid-transfer</span></div></div>
-      <div class="attack-row"><button class="btn purple small" onclick="attack('impersonate')">4 · Fake Bank</button><div><b>Impersonate Bank A</b><span>Pose as the bank and send forged data</span></div></div>
-      <div class="attack-row"><button class="btn purple small" onclick="attack('replay')">5 · Replay</button><div><b>Replay stolen envelope</b><span>Re-send an old captured transfer</span></div></div>
-      <div class="terminal-head">
-        <i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i>
-        <span style="margin-left:6px">attacker@network — captured traffic</span>
-      </div>
-      <pre class="terminal" id="hackerView">// Run a transfer first, then press “1 · Sniff”.</pre>
-      <div class="result" id="attackResult" style="margin-top:14px"></div>
-      <p class="hint" style="margin-top:10px">A network attacker can see metadata (sender, filename, size). The document content stays encrypted.</p>
-    </section>
-
-    <section class="card" id="historyCard">
-      <div class="card-head">
-        <div class="icon">📦</div>
-        <div>
-          <h2>Transfers &amp; Wire Envelope</h2>
-          <p>What actually crossed the network — ciphertext and signatures, never plaintext.</p>
-        </div>
-      </div>
-      <div id="history"><div class="empty">No transfers yet.</div></div>
-    </section>
   </div>
 </div>
 
-<footer>BankLink-PQ · Post-quantum secure exchange · Synthetic demo data only<br>
-Profile BLPQ-local-candidate-1 · Laptop 1 <code>/bank-a</code> (PIN 1111) · Laptop 2 <code>/bank-b</code> (PIN 2222) · Laptop 3 <code>/attack</code> · Judges <code>/monitor</code></footer>
+<footer>BankLink-PQ · Synthetic demo data only<br>
+Laptop 1 <code>/bank-a</code> · Laptop 2 <code>/bank-b</code> · Laptop 3 <code>/attack</code> · Judges <code>/monitor</code></footer>
 
 <script>
 const DEFAULT_DOC = {
@@ -397,65 +361,77 @@ let ROLE = 'observer';
 let currentFilename = 'reconciliation.json';
 let lastState = null;
 
-/* ---- roles: bank-a · bank-b · attack · monitor · observer ---- */
+/* ---------- roles & strict separation ---------- */
+function authRoleFor(r){ return r==='attack' ? 'attacker' : (r==='observer' ? 'monitor' : r); }
 function setRole(r){
   ROLE = r;
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.role===r));
+  const bank = (r==='bank-a' || r==='bank-b' || r==='observer');
+  document.getElementById('bankGrid').style.display = bank ? '' : 'none';
   document.getElementById('panelA').classList.toggle('hidden-panel', !(r==='bank-a' || r==='observer'));
   document.getElementById('panelB').classList.toggle('hidden-panel', !(r==='bank-b' || r==='observer'));
-  document.getElementById('bankGrid').style.display = (r==='attack' || r==='monitor') ? 'none' : '';
+  document.getElementById('panelAttack').classList.toggle('hidden-panel', !(r==='attack' || r==='observer'));
+  document.getElementById('panelMonitor').classList.toggle('hidden-panel', !(r==='monitor' || r==='observer'));
   document.getElementById('stepsRow').style.display = (r==='attack') ? 'none' : '';
-  document.getElementById('observerPanels').style.display =
-    (r==='observer' || r==='attack' || r==='monitor') ? '' : 'none';
-  const show = {
-    feedCard:    (r==='observer' || r==='monitor'),
-    tamperCard:  (r==='observer' || r==='monitor'),
-    monitorCard: (r==='observer' || r==='monitor'),
-    hackerCard:  (r==='observer' || r==='attack'),
-    historyCard: (r==='observer' || r==='monitor'),
-  };
-  Object.entries(show).forEach(([id,v])=>{
-    const el=document.getElementById(id);
-    if(el) el.style.display = v ? '' : 'none';
-  });
   applyLoginGate(r);
 }
 
-/* ---- Bank login: Laptop 1 = Bank A (PIN 1111), Laptop 2 = Bank B (PIN 2222) ---- */
-const DEMO_PINS = {'bank-a':'1111', 'bank-b':'2222'};
+/* ---------- sign-in (verified on the server; token sent on every API call) ---------- */
+const LOGIN_META = {
+  'bank-a':   {title:'🏦 Bank A Login',       icon:'🏦', hint:'Demo PIN: 1111'},
+  'bank-b':   {title:'🏦 Bank B Login',       icon:'🏦', hint:'Demo PIN: 2222'},
+  'attacker': {title:'🥷 Attacker Console',   icon:'🥷', hint:'Demo PIN: 9999'},
+  'monitor':  {title:'🛡 Security Monitor',   icon:'🛡', hint:'Demo PIN: 7777'},
+};
 let LOGIN_ROLE = null;
 function _store(k,v){ try{ if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v); }catch(e){} }
 function _read(k){ try{ return sessionStorage.getItem(k); }catch(e){ return null; } }
+function _tokenFor(viewRole){ return _read('bl_token_'+authRoleFor(viewRole)); }
+
 function applyLoginGate(r){
   const ov=document.getElementById('loginOverlay');
-  if(r!=='bank-a' && r!=='bank-b'){ ov.style.display='none'; LOGIN_ROLE=null; return; }
-  LOGIN_ROLE=r;
-  if(_read('bl_login_'+r)==='1'){ ov.style.display='none'; return; }
-  document.getElementById('loginTitle').textContent = (r==='bank-a' ? '🏦 Bank A Login' : '🏦 Bank B Login');
-  document.getElementById('loginSub').textContent = 'Login to your bank dashboard — ' + r;
-  document.getElementById('loginId').value = r;
-  document.getElementById('loginHint').textContent = 'Demo PIN for ' + r + ': ' + DEMO_PINS[r];
+  LOGIN_ROLE = authRoleFor(r);
+  if(_tokenFor(r)){ ov.style.display='none'; return; }
+  const meta = LOGIN_META[LOGIN_ROLE];
+  document.getElementById('loginIcon').textContent = meta.icon;
+  document.getElementById('loginTitle').textContent = meta.title;
+  document.getElementById('loginSub').textContent = 'Sign in as ' + LOGIN_ROLE + ' to continue';
+  document.getElementById('loginId').value = LOGIN_ROLE;
+  document.getElementById('loginHint').textContent = meta.hint;
   document.getElementById('loginPin').value = '';
   document.getElementById('loginError').textContent = '';
   ov.style.display='flex';
   setTimeout(()=>document.getElementById('loginPin').focus(), 60);
 }
-function doLogin(){
-  const r = LOGIN_ROLE || ROLE;
+async function doLogin(){
+  const role = LOGIN_ROLE || authRoleFor(ROLE);
   const pin = document.getElementById('loginPin').value.trim();
-  if((r==='bank-a' || r==='bank-b') && pin===DEMO_PINS[r]){
-    _store('bl_login_'+r, '1');
+  const err = document.getElementById('loginError');
+  try{
+    const res = await fetch('/api/login', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({role, pin})});
+    const data = await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error((data.detail && data.detail.message) || 'Login failed');
+    _store('bl_token_'+role, data.token);
     document.getElementById('loginOverlay').style.display='none';
-    showResult('ok', '🔐 Logged in as <b>'+escapeHtml(r)+'</b>. ' +
-      (r==='bank-a' ? 'Paste the file and send your transfer.' : 'Watch for incoming requests on this laptop.'));
-  } else {
-    document.getElementById('loginError').textContent = '❌ Wrong PIN — check the demo PIN shown above.';
+    showResult('ok', '🔐 Signed in as <b>'+escapeHtml(role)+'</b>.');
+    await refresh();
+  }catch(e){
+    err.textContent = '❌ ' + e.message;
   }
 }
 function logout(role){
-  _store('bl_login_'+role, null);
-  setRole(role);
+  const t = _read('bl_token_'+role);
+  if(t){
+    fetch('/api/logout', {method:'POST', headers:{'Content-Type':'application/json','X-Session-Token':t}}).catch(()=>{});
+  }
+  _store('bl_token_'+role, null);
+  applyLoginGate(ROLE);
 }
+
+/* Locked laptop screens: no dashboard switcher — each laptop shows only its own screen */
+const LOCKED = ['/bank-a','/bank-b','/attack','/monitor'].includes(location.pathname);
+if(LOCKED) document.getElementById('roleTabs').style.display='none';
 
 if(location.pathname==='/bank-a') setRole('bank-a');
 else if(location.pathname==='/bank-b') setRole('bank-b');
@@ -468,7 +444,7 @@ document.getElementById('fileInput').addEventListener('change', async (e)=>{
   currentFilename = f.name;
   document.getElementById('fileName').textContent = '📎 ' + f.name + ' (' + f.size + ' bytes)';
   document.getElementById('doc').value = await f.text();
-  showResult('ok', 'File loaded: <b>'+escapeHtml(f.name)+'</b> — now click “Send signed REQUEST”.');
+  showResult('ok', 'File loaded: <b>'+escapeHtml(f.name)+'</b> — now send the request.');
 });
 
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -481,9 +457,16 @@ function errText(e){
   catch(_){ return e.message || String(e); }
 }
 async function api(path, opts={}){
-  const r = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  const headers={'Content-Type':'application/json'};
+  const t=_tokenFor(ROLE);
+  if(t) headers['X-Session-Token']=t;
+  const r = await fetch(path, {headers, ...opts});
   const data = await r.json().catch(()=>({}));
-  if(!r.ok){ const err=new Error(r.statusText); err.data=data; throw err; }
+  if(r.status===401 && path!=='/api/login'){
+    _store('bl_token_'+authRoleFor(ROLE), null);
+    applyLoginGate(ROLE);
+  }
+  if(!r.ok){ const err=new Error(r.statusText); err.data=data; err.status=r.status; throw err; }
   return data;
 }
 
@@ -495,7 +478,7 @@ async function sendRequest(){
       document_type: doc.document_type||'reconciliation_json',
       filename: currentFilename
     })});
-    showResult('ok','✅ <b>REQUEST sent</b> — '+escapeHtml(req.request_id)+' signed by Bank A. Bank B can now issue the OFFER.');
+    showResult('ok','✅ <b>Request sent</b> — '+escapeHtml(req.request_id)+'. Bank B can now issue the offer.');
     await refresh();
   }catch(e){ showResult('err','❌ '+(e instanceof SyntaxError?'Document is not valid JSON.':escapeHtml(errText(e)))); }
 }
@@ -503,7 +486,7 @@ async function sendRequest(){
 async function createOffer(requestId){
   try{
     const off = await api('/api/offer',{method:'POST', body: JSON.stringify({request_id: requestId})});
-    showResult('ok','✅ <b>OFFER issued</b> — '+escapeHtml(off.offer_id)+' (one-use, expires '+escapeHtml(off.expires_at)+'). Bank A can now TRANSFER.');
+    showResult('ok','✅ <b>Offer issued</b> — '+escapeHtml(off.offer_id)+' (one-use). Bank A can now send the file.');
     await refresh();
   }catch(e){ showResult('err','❌ '+escapeHtml(errText(e))); }
 }
@@ -511,29 +494,16 @@ async function createOffer(requestId){
 async function sendTransfer(){
   try{
     const pending = (lastState?.offers||[]).find(o=>o.status==='pending');
-    if(!pending){ showResult('err','❌ No pending OFFER. Bank B must issue one first.'); return; }
+    if(!pending){ showResult('err','❌ No offer yet. Bank B must issue one first.'); return; }
     const res = await api('/api/transfer',{method:'POST', body: JSON.stringify({
       offer_id: pending.offer_id,
       document_text: document.getElementById('doc').value,
       filename: currentFilename
     })});
-    showResult('ok','✅ <b>Transfer received &amp; verified</b> — '+escapeHtml(res.transfer_id)+
-      '<br>Signed receipt '+escapeHtml(res.receipt.receipt_id)+' from Bank B.');
+    showResult('ok','✅ <b>File received &amp; verified by Bank B</b> — '+escapeHtml(res.transfer_id)+
+      '<br>Signed receipt '+escapeHtml(res.receipt.receipt_id)+' received.');
     await refresh();
   }catch(e){ showResult('err','❌ '+escapeHtml(errText(e))); }
-}
-
-async function tamper(scenario){
-  const el=document.getElementById('tamperResult');
-  try{
-    const res = await api('/api/tamper/'+scenario,{method:'POST'});
-    el.className='result '+(res.blocked?'ok':'err');
-    el.innerHTML='🛡 <b>'+escapeHtml(scenario)+'</b> — '+escapeHtml(res.detail);
-  }catch(e){
-    el.className='result err';
-    el.innerHTML='❌ '+escapeHtml(errText(e));
-  }
-  await refresh();
 }
 
 async function attack(scenario){
@@ -582,18 +552,11 @@ async function attack(scenario){
 }
 
 async function resetDemo(){
-  await api('/api/reset',{method:'POST'});
-  showResult('ok','⟲ Demo reset — fresh keys generated.');
+  try{
+    await api('/api/reset',{method:'POST'});
+    showResult('ok','⟲ Demo reset — fresh keys generated.');
+  }catch(e){ showResult('err','❌ '+escapeHtml(errText(e))); }
   await refresh();
-}
-
-function bankKeysText(bank, name){
-  if(!bank) return 'loading…';
-  const m=bank.ml_kem, d=bank.ml_dsa, x=bank.x25519;
-  return name+'\n'
-    +'ML-KEM-1024  '+m.fingerprint+'\n             pubkey '+m.public_key_len+' bytes: '+m.public_key_b64_prefix+'\n'
-    +'ML-DSA-87    '+d.fingerprint+'\n             pubkey '+d.public_key_len+' bytes: '+d.public_key_b64_prefix+'\n'
-    +'X25519       '+x.fingerprint+'\n             pubkey: '+x.public_key_b64;
 }
 
 function renderMonitor(state){
@@ -654,8 +617,8 @@ function render(state){
 
   document.getElementById('btnTransfer').disabled = !pendingOffer;
   document.getElementById('bankAHint').textContent = pendingOffer
-    ? 'OFFER '+pendingOffer.offer_id+' is live — TRANSFER is unlocked (expires '+pendingOffer.expires_at+').'
-    : 'Send a REQUEST first — Bank B issues the OFFER, then TRANSFER unlocks.';
+    ? 'Offer received — you can send the encrypted file now (expires '+pendingOffer.expires_at+').'
+    : 'Send a request first — Bank B replies with an offer, then sending unlocks.';
 
   const inbox=document.getElementById('inbox');
   if(!reqs.length){
@@ -666,7 +629,7 @@ function render(state){
       return '<div class="inbox-card">'
         +'<b>'+escapeHtml(r.request_id)+'</b> <span style="color:#93a7c4">· '+escapeHtml(r.filename)+' · '+escapeHtml(r.purpose)+'</span><br>'
         +'<code>ML-DSA-87 sig: '+escapeHtml(r.signature_b64_prefix||'')+'</code><br>'
-        +(used?'<span class="tag ok">offer issued ✓</span>':'<button class="btn green small" style="margin-top:10px" onclick="createOffer(\''+escapeHtml(r.request_id)+'\')">2 · Verify &amp; issue OFFER</button>')
+        +(used?'<span class="tag ok">offer issued ✓</span>':'<button class="btn green small" style="margin-top:10px" onclick="createOffer(\''+escapeHtml(r.request_id)+'\')">Verify &amp; issue offer</button>')
         +'</div>';
     }).join('');
   }
@@ -674,29 +637,44 @@ function render(state){
     document.getElementById('receivedDoc').textContent = JSON.stringify(latestTx.received_document,null,2);
   }
 
-  const [ba,bb] = state.banks||[];
-  document.getElementById('keysA').textContent = bankKeysText(ba,'Bank A (bank-a)');
-  document.getElementById('keysB').textContent = bankKeysText(bb,'Bank B (bank-b)');
+  const myA=document.getElementById('myTransfersA');
+  if(myA){
+    myA.innerHTML = txs.length ? txs.map(t=>
+      '<div class="rowline"><span><b>'+escapeHtml(t.filename||'')+'</b> · '+escapeHtml(t.transfer_id)+'</span>'
+      +'<span class="tag '+(t.status==='received'?'ok':t.status==='rejected'?'bad':'wait')+'">'+escapeHtml(t.status)+'</span></div>'
+    ).join('') : '<div class="empty">Nothing sent yet.</div>';
+  }
+  const myB=document.getElementById('myReceiptsB');
+  if(myB){
+    const rcpts = txs.filter(t=>t.receipt_id);
+    myB.innerHTML = rcpts.length ? rcpts.map(t=>
+      '<div class="rowline"><span><code>'+escapeHtml(t.receipt_id)+'</code></span><span class="tag ok">RECEIPT ✓</span></div>'
+    ).join('') : '<div class="empty">No receipts yet.</div>';
+  }
 
   const feed=document.getElementById('feed');
-  feed.innerHTML = (state.events||[]).map(ev=>
-    '<div class="ev '+escapeHtml(ev.kind)+'"><b>'+escapeHtml(ev.title)+'</b>'
-    +'<small>#'+ev.seq+' · '+escapeHtml(ev.ts)+'</small>'
-    +(ev.detail?'<p>'+escapeHtml(ev.detail)+'</p>':'')+'</div>'
-  ).join('') || '<div class="empty">No activity yet.</div>';
+  if(feed){
+    feed.innerHTML = (state.events||[]).map(ev=>
+      '<div class="ev '+escapeHtml(ev.kind)+'"><b>'+escapeHtml(ev.title)+'</b>'
+      +'<small>#'+ev.seq+' · '+escapeHtml(ev.ts)+'</small>'
+      +(ev.detail?'<p>'+escapeHtml(ev.detail)+'</p>':'')+'</div>'
+    ).join('') || '<div class="empty">No activity yet.</div>';
+  }
 
   const hist=document.getElementById('history');
-  if(!txs.length){ hist.innerHTML='<div class="empty">No transfers yet.</div>'; }
-  else{
-    hist.innerHTML='<div style="overflow:auto"><table><tr><th>Transfer</th><th>Status</th><th>File</th><th>Sizes</th><th>Document SHA-384</th><th>On the wire</th></tr>'
-      + txs.map(t=>'<tr><td><code>'+escapeHtml(t.transfer_id)+'</code></td>'
-        +'<td><span class="tag '+(t.status==='received'?'ok':t.status==='rejected'?'bad':'wait')+'">'+escapeHtml(t.status)+'</span>'
-        +(t.receipt_id?'<br><code>'+escapeHtml(t.receipt_id)+'</code>':'')+'</td>'
-        +'<td>'+escapeHtml(t.filename||'')+'</td>'
-        +'<td>plain '+t.plaintext_len+' B<br>cipher '+t.ciphertext_len+' B</td>'
-        +'<td><code>'+escapeHtml((t.document_sha384||'').slice(0,24))+'…</code></td>'
-        +'<td><code>ct: '+escapeHtml(t.ciphertext_b64_prefix||'')+'</code><br><code>sig: '+escapeHtml(t.signature_b64_prefix||'')+'</code></td></tr>'
-      ).join('')+'</table></div>';
+  if(hist){
+    if(!txs.length){ hist.innerHTML='<div class="empty">No transfers yet.</div>'; }
+    else{
+      hist.innerHTML='<div style="overflow:auto"><table><tr><th>Transfer</th><th>Status</th><th>File</th><th>Sizes</th><th>Document SHA-384</th><th>On the wire</th></tr>'
+        + txs.map(t=>'<tr><td><code>'+escapeHtml(t.transfer_id)+'</code></td>'
+          +'<td><span class="tag '+(t.status==='received'?'ok':t.status==='rejected'?'bad':'wait')+'">'+escapeHtml(t.status)+'</span>'
+          +(t.receipt_id?'<br><code>'+escapeHtml(t.receipt_id)+'</code>':'')+'</td>'
+          +'<td>'+escapeHtml(t.filename||'')+'</td>'
+          +'<td>plain '+t.plaintext_len+' B<br>cipher '+t.ciphertext_len+' B</td>'
+          +'<td><code>'+escapeHtml((t.document_sha384||'').slice(0,24))+'…</code></td>'
+          +'<td><code>ct: '+escapeHtml(t.ciphertext_b64_prefix||'')+'</code><br><code>sig: '+escapeHtml(t.signature_b64_prefix||'')+'</code></td></tr>'
+        ).join('')+'</table></div>';
+    }
   }
 }
 
@@ -704,23 +682,21 @@ async function refresh(){
   try{
     const state = await api('/api/state');
     render(state);
-    const lb=document.getElementById('liveBadge');
-    lb.innerHTML='<span class="dot"></span>LIVE — connected';
+    document.getElementById('liveBadge').innerHTML='<span class="dot"></span>LIVE — connected';
   }catch(e){
-    const lb=document.getElementById('liveBadge');
-    lb.innerHTML='<span class="dot off"></span>Reconnecting…';
+    document.getElementById('liveBadge').innerHTML='<span class="dot off"></span>Reconnecting…';
   }
 }
 
 async function loadProbe(){
   try{
-    const p = await api('/api/probe');
-    document.getElementById('probeOut').textContent = JSON.stringify(p,null,2);
+    const r = await fetch('/api/probe');
+    const p = await r.json();
     const b=document.getElementById('probeBadge');
     b.textContent = p.exact_profile_ready ? '✓ exact_profile_ready' : '⚠ crypto probe: NOT ready';
     b.className = 'pill '+(p.exact_profile_ready?'ok':'bad');
   }catch(e){
-    document.getElementById('probeOut').textContent='probe failed: '+e.message;
+    document.getElementById('probeBadge').textContent='probe unavailable';
   }
 }
 

@@ -231,8 +231,6 @@ def probe_profile() -> dict[str, Any]:
         pt = hybrid_decrypt(receiver=b, header=hdr, ciphertext_b64=ct)
         assert pt == canonical({"probe": True})
 
-    import cryptography
-
     results = {
         "ml_kem_1024": _check(_mlkem),
         "ml_dsa_87": _check(_mldsa),
@@ -261,7 +259,6 @@ def probe_profile() -> dict[str, Any]:
         )
     )
     return {
-        "cryptography_version": cryptography.__version__,
         "profile": PROFILE,
         "checks": results,
         "exact_profile_ready": exact,

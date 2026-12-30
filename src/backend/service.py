@@ -45,6 +45,21 @@ def _parse_iso(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
+def _clean_str(value: Any, default: str, maxlen: int) -> str:
+    """Accept only strings; strip and cap length (untrusted input hygiene)."""
+    if not isinstance(value, str):
+        return default
+    return (value.strip() or default)[:maxlen]
+
+
+def _clean_filename(value: Any) -> str:
+    """Basename only — never trust a client-supplied path."""
+    if not isinstance(value, str):
+        return "reconciliation.json"
+    name = value.replace("\\", "/").split("/")[-1].strip()
+    return (name or "reconciliation.json")[:128]
+
+
 class ProtocolError(Exception):
     def __init__(self, code: str, message: str, status: int = 400) -> None:
         super().__init__(message)
@@ -76,6 +91,11 @@ class BankLinkService:
         )
         self.events = self.events[-200:]
 
+    def security_event(self, title: str, detail: str = "") -> None:
+        """Record a login/security event in the activity feed (thread-safe)."""
+        with self.lock:
+            self._event("security", title, detail)
+
     # ------------------------------------------------------------- integrity
     @staticmethod
     def _check_expiry(msg: dict[str, Any], what: str) -> None:
@@ -84,9 +104,9 @@ class BankLinkService:
 
     # ------------------------------------------------------------------ flow
     def create_request(self, body: dict[str, Any]) -> dict[str, Any]:
-        purpose = (body.get("purpose") or "reconciliation-exchange").strip()
-        doc_type = body.get("document_type") or "reconciliation_json"
-        filename = body.get("filename") or "reconciliation.json"
+        purpose = _clean_str(body.get("purpose"), "reconciliation-exchange", 128)
+        doc_type = _clean_str(body.get("document_type"), "reconciliation_json", 64)
+        filename = _clean_filename(body.get("filename"))
         with self.lock:
             req: dict[str, Any] = {
                 "type": "REQUEST",
@@ -108,7 +128,7 @@ class BankLinkService:
             return copy.deepcopy(req)
 
     def create_offer(self, body: dict[str, Any]) -> dict[str, Any]:
-        request_id = body.get("request_id") or ""
+        request_id = body.get("request_id") if isinstance(body.get("request_id"), str) else ""
         with self.lock:
             req = self.requests.get(request_id)
             if not req:
@@ -141,9 +161,11 @@ class BankLinkService:
             return copy.deepcopy(offer)
 
     def create_transfer(self, body: dict[str, Any]) -> dict[str, Any]:
-        offer_id = body.get("offer_id") or ""
-        doc_text = body.get("document_text") or ""
-        filename = body.get("filename") or "reconciliation.json"
+        offer_id = body.get("offer_id") if isinstance(body.get("offer_id"), str) else ""
+        doc_text = body.get("document_text") if isinstance(body.get("document_text"), str) else ""
+        if len(doc_text) > 256_000:
+            raise ProtocolError("payload_too_large", "Document exceeds the 256 KB limit", 413)
+        filename = _clean_filename(body.get("filename"))
         with self.lock:
             offer_rec = self.offers.get(offer_id)
             if not offer_rec:

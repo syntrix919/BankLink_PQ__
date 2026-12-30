@@ -16,13 +16,23 @@ if str(SRC_DIR) not in sys.path:
 
 
 def main() -> None:
-    # BANKLINK_HOST=0.0.0.0 enables the second-laptop browser-mirror demo
-    # on a LAN. Default stays loopback-only for local use.
+    # BANKLINK_HOST=0.0.0.0 exposes the app on a LAN for the multi-laptop
+    # demo. Default stays loopback-only for local use.
+    # Optional TLS for LAN runs:
+    #   BANKLINK_SSL_CERTFILE=cert.pem BANKLINK_SSL_KEYFILE=key.pem python run.py
+    # (without certs the LAN demo serves HTTP — use it only on a trusted
+    # Wi-Fi/hotspot; Vercel deployments are HTTPS by the platform.)
+    tls: dict[str, str] = {}
+    cert = os.environ.get("BANKLINK_SSL_CERTFILE")
+    key = os.environ.get("BANKLINK_SSL_KEYFILE")
+    if cert and key:
+        tls = {"ssl_certfile": cert, "ssl_keyfile": key}
     uvicorn.run(
         "backend.main:app",
         host=os.environ.get("BANKLINK_HOST", "127.0.0.1"),
         port=int(os.environ.get("BANKLINK_PORT", "8000")),
         reload=False,
+        **tls,
     )
 
 
