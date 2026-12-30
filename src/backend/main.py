@@ -1,7 +1,7 @@
 """BankLink-PQ FastAPI app: serves the Bank A / Bank B dashboards and API.
 
 Routes
-  GET  /  /bank-a  /bank-b   -> dashboard (same SPA, role preselected by path)
+  GET  /  /bank-a  /bank-b  /attack  /monitor -> dashboard (same SPA, role preselected by path)
   GET  /api/health
   GET  /api/probe            -> crypto capability probe
   GET  /api/directory        -> Bank A / Bank B public-key directory
@@ -41,6 +41,7 @@ def _dashboard_html() -> str:
 @app.get("/bank-a", response_class=HTMLResponse)
 @app.get("/bank-b", response_class=HTMLResponse)
 @app.get("/attack", response_class=HTMLResponse)
+@app.get("/monitor", response_class=HTMLResponse)
 def dashboard() -> str:
     return _dashboard_html()
 

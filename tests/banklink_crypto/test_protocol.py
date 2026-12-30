@@ -144,7 +144,10 @@ def test_attack_log_and_monitor_summary_catch_the_hacker():
 
 def test_three_laptop_pages_logins_and_monitor_exist():
     client = TestClient(app)
-    # Laptop 3 page
+    # Judge screen (security monitor) + Laptop 3 page
+    monitor_page = client.get("/monitor")
+    assert monitor_page.status_code == 200
+    assert "Security Monitor" in monitor_page.text
     attack_page = client.get("/attack")
     assert attack_page.status_code == 200
     for marker in ("Security Monitor", "Did we catch the hacker?",
@@ -162,7 +165,7 @@ def test_three_laptop_pages_logins_and_monitor_exist():
 def test_single_process_ui_pages_and_no_second_laptop_needed():
     """One server / one browser must be enough: all roles served by one app."""
     client = TestClient(app)
-    for path in ("/", "/bank-a", "/bank-b"):
+    for path in ("/", "/bank-a", "/bank-b", "/attack", "/monitor"):
         res = client.get(path)
         assert res.status_code == 200, path
         assert "BankLink-PQ" in res.text
