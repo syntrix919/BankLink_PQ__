@@ -1,0 +1,9 @@
+# Exact direct and resolved test-environment versions observed in the local run.
+-r requirements-crypto.txt
+cffi==2.1.1
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pycparser==3.12
+Pygments==2.21.0
+pytest==9.2.0

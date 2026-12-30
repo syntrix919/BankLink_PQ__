@@ -1,0 +1,15 @@
+[project]
+name = "banklink-pq"
+version = "0.1.0"
+description = "Post-quantum bank-to-bank reconciliation exchange workbench"
+requires-python = ">=3.13"
+dependencies = [
+    "cryptography==51.0.1",
+    "rfc8785==0.1.4",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+    "httpx>=0.27.0",
+]
+
+[tool.vercel]
+entrypoint = "backend.main:app"
