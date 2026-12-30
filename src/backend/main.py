@@ -1,18 +1,22 @@
 """BankLink-PQ FastAPI app: serves the four dashboards and the API.
 
-Dashboards (one SPA, role locked by path — each laptop opens only its own):
+Separate websites, one per role — each page contains only its own UI:
   GET  /bank-a   Bank A sender      (login PIN 1111)
   GET  /bank-b   Bank B receiver    (login PIN 2222)
-  GET  /attack   Attacker console   (login PIN 9999)
   GET  /monitor  Security Monitor   (login PIN 7777, judge screen)
-  GET  /         Observer overview  (presenter screen, uses monitor login)
+  GET  /         Security Monitor   (same file as /monitor)
+  GET  /hacker   Attacker tool      (NO login — external attacker, like a
+  GET  /attack   alias of /hacker   real network adversary with no account)
 
 Security model (demo-grade, server-enforced):
   - POST /api/login {role, pin} -> expiring bearer token (X-Session-Token).
     PINs come from env (BANKLINK_BANK_A_PIN etc.) with demo defaults.
   - Role authorization: bank-a only REQUEST/TRANSFER, bank-b only OFFER,
-    attacker only ATTACK/TAMPER, monitor only RESET; STATE needs any token.
+    monitor only RESET; STATE needs any token. Attack endpoints are
+    unauthenticated BY DESIGN (external attacker simulation) but
+    rate-limited and audit-logged; they can only act on wire copies.
   - Login rate limit: 5 failed attempts / IP / minute -> 429.
+    Attack/capture endpoints: per-IP rate limits -> 429.
   - Security headers on every response; 1 MB request-body limit;
     Cache-Control: no-store on API responses; generic 500s (no stack leaks).
 
@@ -26,8 +30,9 @@ API
   POST /api/request           bank-a
   POST /api/offer             bank-b
   POST /api/transfer          bank-a
-  POST /api/attack/{scenario} attacker
-  POST /api/tamper/{scenario} attacker
+  GET  /api/network/capture   public, rate-limited (attacker tool feed)
+  POST /api/attack/{scenario} public, rate-limited (external attacker sim)
+  POST /api/tamper/{scenario} public, rate-limited (external attacker sim)
   POST /api/reset             monitor
 """
 
@@ -48,7 +53,7 @@ from .service import BankLinkService, ProtocolError
 app = FastAPI(title="BankLink-PQ", version="0.1.0")
 service = BankLinkService()
 
-_FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+_FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 # --------------------------------------------------------------------------
 # Authentication (demo-grade, server-side)
@@ -56,15 +61,32 @@ _FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
 ROLE_PINS = {
     "bank-a": os.environ.get("BANKLINK_BANK_A_PIN", "1111"),
     "bank-b": os.environ.get("BANKLINK_BANK_B_PIN", "2222"),
-    "attacker": os.environ.get("BANKLINK_ATTACKER_PIN", "9999"),
     "monitor": os.environ.get("BANKLINK_MONITOR_PIN", "7777"),
 }
-SESSION_TTL_SECONDS = 1800  # 30 minutes
+# Long-lived tokens persisted browser-side (localStorage): signing in once
+# keeps the laptop signed in for the whole demo day — no surprise logouts.
+SESSION_TTL_SECONDS = 12 * 3600
 LOGIN_MAX_FAILURES = 5
 LOGIN_WINDOW_SECONDS = 60
 
 SESSIONS: dict[str, dict] = {}          # token -> {role, expires}
 LOGIN_FAILURES: dict[str, list[float]] = {}  # ip -> [timestamps]
+RATE_BUCKETS: dict[str, list[float]] = {}    # "bucket:ip" -> [timestamps]
+
+
+def _rate_limit(request: Request, bucket: str, limit: int, window: int = 60) -> None:
+    """Sliding-window rate limit for public attacker-simulation endpoints."""
+    ip = request.client.host if request.client else "unknown"
+    key = f"{bucket}:{ip}"
+    now = time.time()
+    hits = [t for t in RATE_BUCKETS.get(key, []) if now - t < window]
+    RATE_BUCKETS[key] = hits
+    if len(hits) >= limit:
+        service.security_event("Rate limit hit", f"{bucket} from {ip}")
+        raise HTTPException(status_code=429,
+                            detail={"code": "rate_limited",
+                                    "message": "Too many requests — slow down"})
+    hits.append(now)
 
 
 def _purge_sessions() -> None:
@@ -132,20 +154,33 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 # --------------------------------------------------------------------------
 # Pages
 # --------------------------------------------------------------------------
-def _dashboard_html() -> str:
+def _page(filename: str) -> str:
     try:
-        return _FRONTEND.read_text(encoding="utf-8")
+        return (_FRONTEND_DIR / filename).read_text(encoding="utf-8")
     except FileNotFoundError:  # pragma: no cover
-        return "<h1>BankLink-PQ</h1><p>Frontend missing.</p>"
+        return "<h1>BankLink-PQ</h1><p>Page missing.</p>"
 
 
 @app.get("/", response_class=HTMLResponse)
-@app.get("/bank-a", response_class=HTMLResponse)
-@app.get("/bank-b", response_class=HTMLResponse)
-@app.get("/attack", response_class=HTMLResponse)
 @app.get("/monitor", response_class=HTMLResponse)
-def dashboard() -> str:
-    return _dashboard_html()
+def monitor_page() -> str:
+    return _page("monitor.html")
+
+
+@app.get("/bank-a", response_class=HTMLResponse)
+def bank_a_page() -> str:
+    return _page("bank_a.html")
+
+
+@app.get("/bank-b", response_class=HTMLResponse)
+def bank_b_page() -> str:
+    return _page("bank_b.html")
+
+
+@app.get("/hacker", response_class=HTMLResponse)
+@app.get("/attack", response_class=HTMLResponse)
+def hacker_page() -> str:
+    return _page("hacker.html")
 
 
 # --------------------------------------------------------------------------
@@ -248,15 +283,24 @@ async def create_transfer(request: Request) -> dict:
     return _guard(service.create_transfer, await _json_body(request))
 
 
+@app.get("/api/network/capture")
+def network_capture(request: Request) -> dict:
+    """Attacker-tool feed: observable wire metadata only (no account needed)."""
+    _rate_limit(request, "capture", limit=180)
+    return service.network_capture()
+
+
 @app.post("/api/tamper/{scenario}")
 async def tamper(scenario: str, request: Request) -> dict:
-    _require(request, "attacker")
+    # External-attacker simulation: unauthenticated by design, rate-limited.
+    _rate_limit(request, "attack", limit=60)
     return _guard(service.run_tamper, scenario)
 
 
 @app.post("/api/attack/{scenario}")
 async def attack(scenario: str, request: Request) -> dict:
-    _require(request, "attacker")
+    # External-attacker simulation: unauthenticated by design, rate-limited.
+    _rate_limit(request, "attack", limit=60)
     return _guard(service.run_attack, scenario)
 
 

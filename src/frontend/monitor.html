@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Security Monitor — BankLink-PQ</title>
+<style>
+  :root{--bg:#070d1a;--panel:#0e1626;--panel2:#0a1220;--border:#1d2b45;--border2:#26395e;--text:#e8eef8;--muted:#93a7c4;--faint:#5f7495;--blue:#3b82f6;--green:#22c55e;--green-d:#16a34a;--red:#ef4444;--amber:#f59e0b;--purple:#a855f7}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1100px 500px at 50% -10%,#12264a 0%,transparent 60%),var(--bg);color:var(--text);min-height:100vh}
+  button{font-family:inherit}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  header.topbar{background:linear-gradient(180deg,#0d1d38,#0a1528);border-bottom:1px solid var(--border);padding:15px 24px;position:sticky;top:0;z-index:20}
+  .topbar-in{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:14px}
+  .logo{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 6px 18px rgba(37,99,235,.45)}
+  .brand h1{font-size:20px;line-height:1.15}
+  .brand p{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:999px;background:#16263f;color:#b9cbe4;border:1px solid var(--border2);white-space:nowrap}
+  .pill.ok{background:#07301b;color:#7ee2a8;border-color:#166534}
+  .pill.bad{background:#3d0a0a;color:#fca5a5;border-color:#991b1b}
+  .pill.live{background:#082f4d;color:#7dd3fc;border-color:#075985}
+  .pill.demo{background:#2a2003;color:#fcd34d;border-color:#92600a}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.off{background:var(--red);box-shadow:0 0 8px var(--red)}
+  .wrap{max-width:1280px;margin:0 auto;padding:24px 18px 48px}
+  .card{background:linear-gradient(180deg,#101b30,#0d1626);border:1px solid var(--border);border-radius:16px;padding:24px;margin-bottom:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .card-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}
+  .card-head .icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:19px;background:#16294a;border:1px solid var(--border2)}
+  .card-head h2{font-size:18px;line-height:1.3}
+  .card-head p{color:var(--muted);font-size:12.5px;margin-top:3px;line-height:1.5}
+  .card h3{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:22px 0 8px}
+  .hint{color:var(--muted);font-size:12.5px;line-height:1.6}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:960px){.grid2{grid-template-columns:1fr}}
+  label{display:block;font-size:11px;font-weight:800;color:var(--faint);margin:16px 0 6px;text-transform:uppercase;letter-spacing:.07em}
+  input[type=text],input[type=password]{width:100%;background:var(--panel2);border:1px solid var(--border2);color:var(--text);border-radius:10px;padding:11px 12px;font-size:13.5px}
+  input:focus{border-color:var(--blue)}
+  button.btn{background:linear-gradient(180deg,#2f6fed,#2563eb);color:#fff;border:1px solid #3b82f6;padding:11px 18px;border-radius:10px;font-weight:700;cursor:pointer;font-size:14px;margin-top:14px;transition:all .15s}
+  button.btn:hover{filter:brightness(1.12)}
+  button.btn.green{background:linear-gradient(180deg,#1db954,#16a34a);border-color:#22c55e}
+  button.btn.grey{background:#1e2c47;border-color:var(--border2);color:#c7d6ee}
+  button.btn.small{padding:7px 12px;font-size:12.5px;margin-top:0}
+  code{background:#0a1526;border:1px solid #1b2c4b;padding:2px 6px;border-radius:6px;font-size:11px;word-break:break-all}
+  .feed{display:flex;flex-direction:column;gap:8px;max-height:440px;overflow:auto;padding-right:2px}
+  .ev{background:#0c1626;border:1px solid #1c2c4a;border-left:4px solid var(--blue);border-radius:10px;padding:11px 13px}
+  .ev.receipt{border-left-color:var(--green)} .ev.rejected{border-left-color:var(--red)}
+  .ev.attack{border-left-color:var(--purple)} .ev.security{border-left-color:var(--amber)}
+  .ev b{font-size:13px}
+  .ev small{color:var(--faint);display:block;margin-top:2px;font-size:11px}
+  .ev p{color:var(--muted);font-size:12px;margin-top:4px;line-height:1.55}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{color:var(--faint);text-transform:uppercase;font-size:10.5px;letter-spacing:.07em}
+  td{color:#c9d8ee}
+  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#1e2c47;color:#b9cbe4;border:1px solid var(--border2)}
+  .tag.ok{background:#07301b;color:#7ee2a8;border-color:#166534}
+  .tag.wait{background:#3a2104;color:#fcd34d;border-color:#92600a}
+  .tag.bad{background:#3d0a0a;color:#fca5a5;border-color:#991b1b}
+  .result{margin-bottom:18px;border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.65;display:none}
+  .result.ok{display:block;background:#052e16;border:1px solid #166534;color:#bbf7d0}
+  .result.err{display:block;background:#450a0a;border:1px solid #991b1b;color:#fecaca}
+  .verdict{border-radius:14px;padding:20px;font-weight:800;font-size:16.5px;text-align:center;margin-top:14px;line-height:1.55}
+  .v-wait{background:#111c2e;color:#cbd5e1;border:1px solid var(--border2)}
+  .v-safe{background:linear-gradient(180deg,#07301b,#052e16);color:#86efac;border:1px solid var(--green-d);box-shadow:0 0 0 1px #14532d,0 10px 30px rgba(34,197,94,.15)}
+  .v-leak{background:#450a0a;color:#fca5a5;border:1px solid var(--red)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:16px}
+  .stat{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:16px 12px;text-align:center}
+  .stat b{font-size:24px;display:block;line-height:1.2;font-variant-numeric:tabular-nums}
+  .stat span{color:var(--faint);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+  .viz{position:relative;height:210px;margin:14px 0 6px;background:radial-gradient(600px 220px at 50% 0%,#102242 0%,#081222 70%);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+  .viz-node{position:absolute;text-align:center;width:120px;transform:translate(-50%,-50%);z-index:3}
+  .viz-icon{font-size:29px;width:58px;height:58px;margin:0 auto 5px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#12233f;border:1.5px solid var(--border2);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  .viz-a{left:13%;top:36%} .viz-b{left:87%;top:36%} .viz-h{left:50%;top:80%}
+  .viz-b .viz-icon{border-color:#166534} .viz-h .viz-icon{background:#2a1440;border-color:#4c2a72}
+  .viz-node b{display:block;font-size:12.5px}
+  .viz-node span{font-size:10.5px;color:var(--faint)}
+  .viz-line-ab{position:absolute;left:13%;top:36%;width:74%;border-top:2px dashed #2b4a73}
+  .viz-line-mid{position:absolute;left:50%;top:36%;height:44%;border-left:2px dashed #4c2a72}
+  .viz-packet{position:absolute;left:13%;top:36%;width:42px;height:42px;border-radius:50%;z-index:4;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;font-size:19px;opacity:0;background:linear-gradient(135deg,#2563eb,#0ea5e9);border:1.5px solid #7dd3fc;box-shadow:0 0 18px rgba(56,189,248,.55)}
+  .viz-shield{position:absolute;left:50%;top:80%;width:54px;height:54px;border-radius:50%;z-index:5;transform:translate(-50%,-50%) scale(.4);display:flex;align-items:center;justify-content:center;font-size:26px;opacity:0;background:#052e16;border:1.5px solid var(--green-d);box-shadow:0 0 22px rgba(34,197,94,.6)}
+  .empty{border:1.5px dashed var(--border2);border-radius:12px;padding:22px;text-align:center;color:var(--faint);font-size:13px}
+  .login-overlay{position:fixed;inset:0;background:rgba(3,8,20,.96);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+  .login-card{background:linear-gradient(180deg,#111d33,#0d1626);border:1px solid var(--border2);border-radius:20px;padding:34px 30px;width:100%;max-width:410px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .login-logo{width:60px;height:60px;margin:0 auto;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:30px;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 10px 26px rgba(37,99,235,.45)}
+  .login-card h2{font-size:22px;margin:16px 0 4px;text-align:center}
+  .login-card .sub{color:var(--muted);font-size:13px;text-align:center;line-height:1.5}
+  .login-brand{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);text-align:center;font-weight:800}
+  footer{max-width:1280px;margin:0 auto;text-align:center;color:var(--faint);font-size:12px;padding:8px 16px 30px;line-height:1.8}
+  ::-webkit-scrollbar{width:9px;height:9px} ::-webkit-scrollbar-thumb{background:#24365a;border-radius:6px} ::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+
+<div id="loginOverlay" class="login-overlay" style="display:none">
+  <div class="login-card">
+    <div class="login-brand">BankLink-PQ · Secure Console</div>
+    <div class="login-logo" style="margin-top:14px">🛡</div>
+    <h2>Security Monitor Login</h2>
+    <p class="sub">Sign in as monitor to continue</p>
+    <label for="loginId">Role</label>
+    <input type="text" id="loginId" value="monitor" readonly>
+    <label for="loginPin">PIN</label>
+    <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
+    <p class="hint" style="margin-top:8px">Demo PIN: 7777</p>
+    <p id="loginError" style="color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px"></p>
+    <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">🔐 Sign in</button>
+    <p class="hint" style="margin-top:12px;text-align:center">You stay signed in on this laptop until you log out.</p>
+  </div>
+</div>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="logo">🛡</div>
+      <div>
+        <h1>Security Monitor</h1>
+        <p>Watching every transfer and every attack — live</p>
+      </div>
+    </div>
+    <div class="topbar-right" style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="pill demo">DEMO · SYNTHETIC DATA</span>
+      <span class="pill" id="probeBadge">Crypto probe: …</span>
+      <span class="pill live" id="liveBadge"><span class="dot"></span>Connecting…</span>
+      <button class="btn grey small" onclick="logout()">↩ Logout</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="result" id="mainResult"></div>
+
+  <section class="card" id="monitorCard">
+    <div class="card-head">
+      <div class="icon">🛡</div>
+      <div>
+        <h2>Did we catch the hacker?</h2>
+        <p>Live verdict on every attack attempt.</p>
+      </div>
+    </div>
+    <div class="viz" id="viz">
+      <div class="viz-line-ab"></div>
+      <div class="viz-line-mid"></div>
+      <div class="viz-node viz-a"><div class="viz-icon">🏦</div><b>Bank A</b><span>sender</span></div>
+      <div class="viz-node viz-b"><div class="viz-icon">🏛️</div><b>Bank B</b><span>receiver</span></div>
+      <div class="viz-node viz-h"><div class="viz-icon" id="vizHackerIcon">🥷</div><b>Hacker</b><span>on the network</span></div>
+      <div class="viz-packet" id="vizPacket">🔒</div>
+      <div class="viz-shield" id="vizShield">🛡</div>
+    </div>
+    <p class="hint" id="vizStatus" style="text-align:center">Live traffic: Bank A ⇄ Bank B. Hacker attempts appear here instantly.</p>
+    <div class="verdict v-wait" id="verdictBanner">⏳ Waiting for a hacker attack…</div>
+    <div class="stats">
+      <div class="stat"><b id="statTransfers">0</b><span>Transfers watched</span></div>
+      <div class="stat"><b id="statAttempts">0</b><span>Attack attempts</span></div>
+      <div class="stat"><b id="statBlocked">0</b><span>Blocked / caught</span></div>
+      <div class="stat"><b id="statLeaked">0</b><span>Times data leaked</span></div>
+      <div class="stat"><b id="statCaught">—</b><span>Hacker caught?</span></div>
+    </div>
+    <h3>Attack log</h3>
+    <div id="attackLog"><div class="empty">No attacks yet.</div></div>
+    <div class="chips">
+      <span class="tag">ML-KEM-1024 · FIPS 203</span>
+      <span class="tag">ML-DSA-87 · FIPS 204</span>
+      <span class="tag">X25519 · RFC 7748</span>
+      <span class="tag">HKDF-SHA-384 · RFC 5869</span>
+      <span class="tag">AES-256-GCM · SP 800-38D</span>
+      <span class="tag">JSON Canonicalization · RFC 8785</span>
+    </div>
+    <button class="btn grey small" onclick="resetDemo()">⟲ Reset demo — fresh keys</button>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <div class="card-head">
+        <div class="icon">📡</div>
+        <div>
+          <h2>Live Activity</h2>
+          <p>Every message and attack, in real time.</p>
+        </div>
+      </div>
+      <div class="feed" id="feed" style="margin-top:12px"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="icon">📦</div>
+        <div>
+          <h2>Transfers on the wire</h2>
+          <p>Ciphertext and signatures only — never plaintext.</p>
+        </div>
+      </div>
+      <div id="history"><div class="empty">No transfers yet.</div></div>
+    </section>
+  </div>
+</div>
+
+<footer>Security Monitor · Synthetic demo data only · Sign-in persists on this laptop until logout</footer>
+
+<script>
+const ROLE='monitor';
+
+function _store(k,v){ try{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){} }
+function _read(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function _token(){ return _read('bl_token_'+ROLE); }
+function applyLoginGate(){
+  const ov=document.getElementById('loginOverlay');
+  if(_token()){ ov.style.display='none'; return; }
+  document.getElementById('loginPin').value='';
+  document.getElementById('loginError').textContent='';
+  ov.style.display='flex';
+  setTimeout(()=>document.getElementById('loginPin').focus(),60);
+}
+async function doLogin(){
+  const pin=document.getElementById('loginPin').value.trim();
+  const err=document.getElementById('loginError');
+  try{
+    const res=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({role:ROLE,pin})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error((data.detail&&data.detail.message)||'Login failed');
+    _store('bl_token_'+ROLE, data.token);
+    document.getElementById('loginOverlay').style.display='none';
+    showResult('ok','🔐 Signed in as <b>monitor</b>.');
+    await refresh();
+  }catch(e){ err.textContent='❌ '+e.message; }
+}
+function logout(){
+  const t=_token();
+  if(t) fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-Session-Token':t}}).catch(()=>{});
+  _store('bl_token_'+ROLE,null);
+  applyLoginGate();
+}
+applyLoginGate();
+
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function showResult(kind,html){
+  const el=document.getElementById('mainResult');
+  el.className='result '+kind; el.innerHTML=html;
+}
+function errText(e){
+  try{ return e.data.detail.message || JSON.stringify(e.data.detail); }
+  catch(_){ return e.message || String(e); }
+}
+async function api(path, opts={}){
+  const headers={'Content-Type':'application/json'};
+  const t=_token(); if(t) headers['X-Session-Token']=t;
+  const r=await fetch(path,{headers,...opts});
+  const data=await r.json().catch(()=>({}));
+  if(r.status===401){ _store('bl_token_'+ROLE,null); applyLoginGate(); }
+  if(!r.ok){ const err=new Error(r.statusText); err.data=data; throw err; }
+  return data;
+}
+async function resetDemo(){
+  try{
+    await api('/api/reset',{method:'POST'});
+    showResult('ok','⟲ Demo reset — fresh keys generated.');
+  }catch(e){ showResult('err','❌ '+escapeHtml(errText(e))); }
+  await refresh();
+}
+
+/* ---------- live transfer map animation ---------- */
+const vizState={tx:undefined, atk:undefined, busy:false};
+const _wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+const VIZ_IDLE='Live traffic: Bank A ⇄ Bank B. Hacker attempts appear here instantly.';
+async function vizTransfer(tx){
+  if(vizState.busy) return; vizState.busy=true;
+  const p=document.getElementById('vizPacket'), s=document.getElementById('vizStatus');
+  if(!p||!s){ vizState.busy=false; return; }
+  p.textContent='🔒';
+  s.textContent='🔒 '+(tx.filename||'document')+' encrypted — travelling Bank A → Bank B…';
+  try{
+    await p.animate([
+      {left:'13%',top:'36%',opacity:1},
+      {left:'50%',top:'36%',opacity:1,offset:.55},
+      {left:'87%',top:'36%',opacity:1}
+    ],{duration:1900,easing:'ease-in-out',fill:'forwards'}).finished;
+  }catch(e){}
+  s.textContent='✓ Bank B received it — signed receipt issued';
+  const bIcon=document.querySelector('.viz-b .viz-icon');
+  if(bIcon) bIcon.animate([{transform:'scale(1)'},{transform:'scale(1.25)'},{transform:'scale(1)'}],{duration:500,iterations:2});
+  await _wait(900);
+  try{ await p.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'}).finished; }catch(e){}
+  s.textContent=VIZ_IDLE;
+  vizState.busy=false;
+}
+async function vizAttack(){
+  if(vizState.busy) return; vizState.busy=true;
+  const p=document.getElementById('vizPacket'), s=document.getElementById('vizStatus');
+  const sh=document.getElementById('vizShield'), hi=document.getElementById('vizHackerIcon');
+  if(!p||!s){ vizState.busy=false; return; }
+  p.textContent='🔒';
+  s.textContent='🥷 Hacker grabs the transfer mid-way…';
+  try{
+    await p.animate([
+      {left:'13%',top:'36%',opacity:1},
+      {left:'50%',top:'36%',opacity:1,offset:.4},
+      {left:'50%',top:'80%',opacity:1}
+    ],{duration:1400,easing:'ease-in-out',fill:'forwards'}).finished;
+  }catch(e){}
+  if(sh){
+    try{
+      await sh.animate([
+        {opacity:0,transform:'translate(-50%,-50%) scale(.4)'},
+        {opacity:1,transform:'translate(-50%,-50%) scale(1.15)',offset:.6},
+        {opacity:1,transform:'translate(-50%,-50%) scale(1)'}
+      ],{duration:450,fill:'forwards'}).finished;
+    }catch(e){}
+  }
+  if(hi) hi.animate(
+    [{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(-4px)'},{transform:'translateX(0)'}],
+    {duration:400});
+  s.textContent='🛡 BLOCKED — the file stays encrypted. Hacker gets nothing.';
+  await _wait(1100);
+  if(sh) sh.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'});
+  try{ await p.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'}).finished; }catch(e){}
+  s.textContent=VIZ_IDLE;
+  vizState.busy=false;
+}
+function vizTick(state){
+  const topTx=(state.transfers||[])[0];
+  const topAtk=(state.attack_log||[])[0];
+  if(vizState.tx===undefined){ vizState.tx = topTx ? topTx.transfer_id : null; }
+  else if(topTx && topTx.transfer_id!==vizState.tx){ vizState.tx=topTx.transfer_id; vizTransfer(topTx); }
+  if(vizState.atk===undefined){ vizState.atk = topAtk ? topAtk.seq : 0; }
+  else if(topAtk && topAtk.seq!==vizState.atk){ vizState.atk=topAtk.seq; vizAttack(); }
+}
+
+function render(state){
+  const sum = state.attack_summary || {transfers:0, attempts:0, blocked:0, leaked:0};
+  const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
+  set('statTransfers', sum.transfers);
+  set('statAttempts', sum.attempts);
+  set('statBlocked', sum.blocked);
+  set('statLeaked', sum.leaked);
+  set('statCaught', sum.attempts===0 ? '—' : (sum.leaked>0 ? 'NO ⚠' : 'YES ✓'));
+  const banner=document.getElementById('verdictBanner');
+  if(banner){
+    if(sum.attempts===0){
+      banner.className='verdict v-wait';
+      banner.textContent='⏳ Waiting for a hacker attack…';
+    } else if(sum.leaked>0){
+      banner.className='verdict v-leak';
+      banner.textContent='⚠ DATA LEAKED — the hacker got the document in '+sum.leaked+' attempt(s).';
+    } else {
+      banner.className='verdict v-safe';
+      banner.textContent='🛡 HACKER CAUGHT & BLOCKED — '+sum.blocked+'/'+sum.attempts+' attacks failed · Data leaked: 0 times';
+    }
+  }
+  const items = state.attack_log || [];
+  document.getElementById('attackLog').innerHTML = items.length ? items.map(a=>{
+    const pill = a.leaked
+      ? '<span class="tag bad">DATA LEAKED ⚠</span>'
+      : '<span class="tag ok">BLOCKED ✓</span>';
+    return '<div class="ev attack" style="margin-bottom:8px"><b>'+escapeHtml(a.title)+'</b> '+pill
+      +'<small>#'+a.seq+' · '+escapeHtml(a.ts)+' · attack: '+escapeHtml(a.attack)+'</small>'
+      +'<p>'+escapeHtml(a.detail||'')+'</p></div>';
+  }).join('') : '<div class="empty">No attacks yet.</div>';
+
+  document.getElementById('feed').innerHTML = (state.events||[]).map(ev=>
+    '<div class="ev '+escapeHtml(ev.kind)+'"><b>'+escapeHtml(ev.title)+'</b>'
+    +'<small>#'+ev.seq+' · '+escapeHtml(ev.ts)+'</small>'
+    +(ev.detail?'<p>'+escapeHtml(ev.detail)+'</p>':'')+'</div>'
+  ).join('') || '<div class="empty">No activity yet.</div>';
+
+  const txs=state.transfers||[];
+  const hist=document.getElementById('history');
+  if(!txs.length){ hist.innerHTML='<div class="empty">No transfers yet.</div>'; }
+  else{
+    hist.innerHTML='<div style="overflow:auto"><table><tr><th>Transfer</th><th>Status</th><th>File</th><th>Sizes</th><th>Document SHA-384</th><th>On the wire</th></tr>'
+      + txs.map(t=>'<tr><td><code>'+escapeHtml(t.transfer_id)+'</code></td>'
+        +'<td><span class="tag '+(t.status==='received'?'ok':t.status==='rejected'?'bad':'wait')+'">'+escapeHtml(t.status)+'</span>'
+        +(t.receipt_id?'<br><code>'+escapeHtml(t.receipt_id)+'</code>':'')+'</td>'
+        +'<td>'+escapeHtml(t.filename||'')+'</td>'
+        +'<td>plain '+t.plaintext_len+' B<br>cipher '+t.ciphertext_len+' B</td>'
+        +'<td><code>'+escapeHtml((t.document_sha384||'').slice(0,24))+'…</code></td>'
+        +'<td><code>ct: '+escapeHtml(t.ciphertext_b64_prefix||'')+'</code><br><code>sig: '+escapeHtml(t.signature_b64_prefix||'')+'</code></td></tr>'
+      ).join('')+'</table></div>';
+  }
+  vizTick(state);
+}
+async function refresh(){
+  try{
+    render(await api('/api/state'));
+    document.getElementById('liveBadge').innerHTML='<span class="dot"></span>LIVE — connected';
+  }catch(e){
+    document.getElementById('liveBadge').innerHTML='<span class="dot off"></span>Reconnecting…';
+  }
+}
+async function loadProbe(){
+  try{
+    const r=await fetch('/api/probe');
+    const p=await r.json();
+    const b=document.getElementById('probeBadge');
+    b.textContent = p.exact_profile_ready ? '✓ exact_profile_ready' : '⚠ crypto probe: NOT ready';
+    b.className = 'pill '+(p.exact_profile_ready?'ok':'bad');
+  }catch(e){
+    document.getElementById('probeBadge').textContent='probe unavailable';
+  }
+}
+refresh(); loadProbe();
+setInterval(refresh,1500);
+</script>
+</body>
+</html>

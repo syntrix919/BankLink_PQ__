@@ -15,7 +15,7 @@ DOC = {
     "document_type": "reconciliation_json",
     "entries": [{"entry_id": "E-1", "amount": "100.00", "status": "matched"}],
 }
-PINS = {"bank-a": "1111", "bank-b": "2222", "attacker": "9999", "monitor": "7777"}
+PINS = {"bank-a": "1111", "bank-b": "2222", "monitor": "7777"}
 
 
 @pytest.fixture(autouse=True)
@@ -23,10 +23,12 @@ def _fresh():
     service.reset()
     _main.SESSIONS.clear()
     _main.LOGIN_FAILURES.clear()
+    _main.RATE_BUCKETS.clear()
     yield
     service.reset()
     _main.SESSIONS.clear()
     _main.LOGIN_FAILURES.clear()
+    _main.RATE_BUCKETS.clear()
 
 
 def _hdr(client: TestClient, role: str) -> dict:
@@ -99,7 +101,7 @@ def test_health_and_state_endpoints():
 def test_tamper_lab_blocks_every_scenario(scenario):
     client = TestClient(app)
     _run_flow(client)
-    res = client.post(f"/api/tamper/{scenario}", headers=_hdr(client, "attacker"))
+    res = client.post(f"/api/tamper/{scenario}")
     assert res.status_code == 200, res.text
     assert res.json()["blocked"] is True, res.json()
 
@@ -107,7 +109,7 @@ def test_tamper_lab_blocks_every_scenario(scenario):
 def test_hacker_sniff_leaks_no_document_content():
     client = TestClient(app)
     _run_flow(client)
-    res = client.post("/api/attack/sniff", headers=_hdr(client, "attacker"))
+    res = client.post("/api/attack/sniff")
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["protected"] is True
@@ -120,7 +122,7 @@ def test_hacker_sniff_leaks_no_document_content():
 def test_hacker_decrypt_attempts_all_fail():
     client = TestClient(app)
     _run_flow(client)
-    res = client.post("/api/attack/decrypt", headers=_hdr(client, "attacker"))
+    res = client.post("/api/attack/decrypt")
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["blocked"] is True
@@ -132,7 +134,7 @@ def test_hacker_decrypt_attempts_all_fail():
 def test_hacker_mitm_impersonate_replay_blocked(scenario):
     client = TestClient(app)
     _run_flow(client)
-    res = client.post(f"/api/attack/{scenario}", headers=_hdr(client, "attacker"))
+    res = client.post(f"/api/attack/{scenario}")
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["blocked"] is True, body
@@ -142,9 +144,8 @@ def test_hacker_mitm_impersonate_replay_blocked(scenario):
 def test_attack_log_and_monitor_summary_catch_the_hacker():
     client = TestClient(app)
     _run_flow(client)
-    hx = _hdr(client, "attacker")
     for scenario in ("sniff", "decrypt", "mitm", "impersonate", "replay"):
-        assert client.post(f"/api/attack/{scenario}", headers=hx).status_code == 200
+        assert client.post(f"/api/attack/{scenario}").status_code == 200
     state = client.get("/api/state", headers=_hdr(client, "monitor")).json()
     summary = state["attack_summary"]
     assert summary["attempts"] == 5
@@ -168,7 +169,7 @@ def test_auth_required_and_roles_enforced():
     assert bad.json()["detail"]["code"] == "invalid_pin"
     # Wrong role -> 403 (Bank B token cannot send requests; attacker cannot reset)
     assert client.post("/api/request", json={}, headers=_hdr(client, "bank-b")).status_code == 403
-    assert client.post("/api/reset", headers=_hdr(client, "attacker")).status_code == 403
+    assert client.post("/api/reset", headers=_hdr(client, "bank-a")).status_code == 403
     # Monitor can reset
     assert client.post("/api/reset", headers=_hdr(client, "monitor")).status_code == 200
 
@@ -207,33 +208,56 @@ def test_oversized_document_and_filename_sanitization():
     assert big.json()["detail"]["code"] == "payload_too_large"
 
 
-def test_three_laptop_pages_logins_and_monitor_exist():
+def test_network_capture_for_attacker_tool_leaks_no_content():
     client = TestClient(app)
-    monitor_page = client.get("/monitor")
-    assert monitor_page.status_code == 200
-    assert "Security Monitor" in monitor_page.text
-    attack_page = client.get("/attack")
-    assert attack_page.status_code == 200
-    for marker in ("Security Monitor", "Did we catch the hacker?",
-                   "Hacker Attack Simulator", "verdictBanner", "attackLog"):
-        assert marker in attack_page.text, marker
-    # Login gate present on the bank pages; PINs are checked server-side now
-    for path in ("/bank-a", "/bank-b", "/attack", "/monitor"):
-        page = client.get(path)
-        assert page.status_code == 200
-        assert "loginOverlay" in page.text
-    assert "Paste your file content here" in client.get("/bank-a").text
-    # Strict separation: locked screens hide the dashboard switcher
-    assert "roleTabs" in client.get("/bank-a").text  # element exists; JS hides it on locked paths
+    out = _run_flow(client)  # no login needed for the capture feed (external attacker)
+    res = client.get("/api/network/capture")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["count"] == 1
+    cap = body["captures"][0]
+    assert cap["transfer_id"] == out["transfer"]["transfer_id"]
+    assert "received_document" not in cap
+    assert "E-1" not in cap["ciphertext_b64_prefix"]
+
+
+def test_separate_websites_each_contain_only_their_own_ui():
+    client = TestClient(app)
+    # Bank A website: sender only — no receiver inbox, no hacker, no monitor
+    a = client.get("/bank-a").text
+    assert "Send a file to Bank B" in a
+    assert "loginOverlay" in a
+    assert "Incoming requests" not in a
+    assert "Hacker Attack Simulator" not in a
+    assert "verdictBanner" not in a
+    # Bank B website: receiver only — no sender compose box, no hacker/monitor
+    b = client.get("/bank-b").text
+    assert "Files from Bank A" in b
+    assert "loginOverlay" in b
+    assert "Paste your file content here" not in b
+    assert "Hacker Attack Simulator" not in b
+    assert "verdictBanner" not in b
+    # Security Monitor website (judge screen, also served at /): monitoring only
+    for home in (client.get("/monitor").text, client.get("/").text):
+        assert "Security Monitor" in home
+        assert "Did we catch the hacker?" in home
+        assert "verdictBanner" in home and "attackLog" in home and "vizPacket" in home
+        assert "Paste your file content here" not in home
+        assert "Hacker Attack Simulator" not in home
+    # Hacker tool website: standalone, NO login gate, capture feed + attacks only
+    for path in ("/hacker", "/attack"):
+        h = client.get(path)
+        assert h.status_code == 200
+        assert "Live network capture" in h.text
+        assert "loginOverlay" not in h.text
+        assert "verdictBanner" not in h.text
 
 
 def test_single_process_ui_pages_and_no_second_laptop_needed():
     """One server / one browser must be enough: all roles served by one app."""
     client = TestClient(app)
-    for path in ("/", "/bank-a", "/bank-b", "/attack", "/monitor"):
+    for path in ("/", "/bank-a", "/bank-b", "/attack", "/hacker", "/monitor"):
         res = client.get(path)
         assert res.status_code == 200, path
-        assert "BankLink-PQ" in res.text
-    html = client.get("/").text
-    for marker in ("Bank A — Sender", "Bank B — Receiver", "Observer", "Hacker Attack Simulator"):
-        assert marker in html, marker
+    assert "BankLink-PQ" in client.get("/").text
+    assert "Observer" not in client.get("/").text  # overview role removed entirely
