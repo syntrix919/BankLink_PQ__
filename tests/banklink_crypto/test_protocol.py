@@ -239,14 +239,18 @@ def test_separate_websites_each_contain_only_their_own_ui():
     assert "Paste your file content here" not in b
     assert "Hacker Attack Simulator" not in b
     assert "verdictBanner" not in b
-    # Security Monitor website (judge screen, also served at /): monitoring only
-    for home in (client.get("/monitor").text, client.get("/").text):
-        assert "Security Monitor" in home
-        assert "Live transfer monitoring" in home
-        assert "vizPacket" in home
-        assert "verdictBanner" not in home and "attackLog" not in home
-        assert "Paste your file content here" not in home
-        assert "Hacker Attack Simulator" not in home
+    # Security Monitor website (judge screen): monitoring only, at /monitor
+    home = client.get("/monitor").text
+    assert "Security Monitor" in home
+    assert "Live transfer monitoring" in home
+    assert "vizPacket" in home
+    assert "verdictBanner" not in home and "attackLog" not in home
+    assert "Paste your file content here" not in home
+    assert "Hacker Attack Simulator" not in home
+    # ONE unified login page at / and /login, linking to all dashboards
+    for lp in (client.get("/").text, client.get("/login").text):
+        assert 'id="loginUser"' in lp and 'id="loginPin"' in lp
+        assert 'href="/bank-a"' in lp and 'href="/bank-b"' in lp and 'href="/monitor"' in lp
     # No in-built hacking system anymore: /hacker and /attack are gone (404).
     for path in ("/hacker", "/attack"):
         assert client.get(path).status_code == 404, path
@@ -483,3 +487,44 @@ def test_login_pages_have_editable_username_field():
         assert 'id="loginPin"' in page, path  # PIN (asterisks) stays as-is
     # Hacker tool still has no login at all.
     assert 'id="loginUser"' not in client.get("/hacker").text
+
+
+def test_username_typing_variants_accepted():
+    """Regression (user report): typing 'Bank A' / 'bank_a' / 'BANK-A' /
+    padded ' bank-a ' at the Bank A page returned Invalid despite the right
+    PIN. Normalization must accept these; a genuinely wrong name still 401."""
+    client = TestClient(app)
+    for variant in ("bank-a", "Bank A", "bank_a", "bank a", "BANK-A", " bank-a "):
+        res = client.post("/api/login", json={"role": "bank-a",
+                                              "username": variant, "pin": "1111"})
+        assert res.status_code == 200, (variant, res.text)
+        _main.LOGIN_FAILURES.clear()
+    for variant in ("Bank B", "bank_b", "BANK B"):
+        res = client.post("/api/login", json={"role": "bank-b",
+                                              "username": variant, "pin": "2222"})
+        assert res.status_code == 200, (variant, res.text)
+    res = client.post("/api/login", json={"role": "monitor",
+                                          "username": "Monitor", "pin": "7777"})
+    assert res.status_code == 200, res.text
+    bad = client.post("/api/login", json={"role": "bank-a",
+                                          "username": "bank-c", "pin": "1111"})
+    assert bad.status_code == 401
+
+
+def test_one_unified_login_page_for_all_dashboards():
+    """One login page at / and /login: username+PIN, derives the role from
+    the username, stores the token under that role, and links to all three
+    dashboards. Each dashboard links back to /login."""
+    client = TestClient(app)
+    for path in ("/", "/login"):
+        page = client.get(path).text
+        assert 'id="loginUser"' in page and 'id="loginPin"' in page
+        assert "bl_token_" in page and "doLogin" in page
+        for dash in ("/bank-a", "/bank-b", "/monitor"):
+            assert f'href="{dash}"' in page
+    for path in ("/bank-a", "/bank-b", "/monitor"):
+        assert 'href="/login"' in client.get(path).text, path
+    # Login API accepts the role derived from a typed username variant.
+    res = client.post("/api/login", json={"role": "bank-a",
+                                          "username": "Bank A", "pin": "1111"})
+    assert res.status_code == 200 and res.json()["token"]
