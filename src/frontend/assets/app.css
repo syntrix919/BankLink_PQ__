@@ -1,0 +1,113 @@
+/* BankLink-PQ design system — restrained banking-security operations theme.
+   Palette: bg #F3F5F7 · surface #FFFFFF · text #18232D · secondary #5F7182 ·
+   brand #193B52 · brand-2 #315F78 · accent #4C817F · success #287A55 ·
+   warning #A96E19 · error #B54747 · borders #DCE2E7 · muted #E9EEF2 */
+:root{
+  --bg:#F3F5F7; --surface:#FFFFFF; --text:#18232D; --secondary:#5F7182;
+  --brand:#193B52; --brand2:#315F78; --accent:#4C817F;
+  --success:#287A55; --success-bg:#EAF4EE; --success-border:#BFDCCB;
+  --warning:#A96E19; --warning-bg:#FBF3E2; --warning-border:#EBD9AE;
+  --error:#B54747; --error-bg:#FBEEEE; --error-border:#EBC5C5;
+  --border:#DCE2E7; --muted-bg:#E9EEF2; --input-border:#C4D0DA;
+  --sidebar-w:232px;
+  --font:"Inter","IBM Plex Sans","Source Sans 3","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:var(--font);background:var(--bg);color:var(--text);font-size:14.5px;line-height:1.55;-webkit-font-smoothing:antialiased}
+@media(min-width:961px){body{padding-left:var(--sidebar-w)}}
+h1{font-size:20px;font-weight:650;margin:0;color:var(--text);letter-spacing:-.01em}
+h2{font-size:17px;font-weight:650;margin:0 0 4px;color:var(--text)}
+h3{font-size:14px;font-weight:650;margin:20px 0 8px;color:var(--brand)}
+p{margin:6px 0}
+code{font-family:var(--mono);font-size:.92em;background:var(--muted-bg);border-radius:4px;padding:1px 5px}
+pre{font-family:var(--mono)}
+a{color:var(--brand2)}
+:focus-visible{outline:2px solid var(--brand2);outline-offset:2px}
+
+/* ---------- sidebar shell ---------- */
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:var(--sidebar-w);background:var(--brand);color:#D7E3EC;display:flex;flex-direction:column;z-index:20}
+.sidebar .side-brand{padding:20px 18px 14px;border-bottom:1px solid rgba(255,255,255,.14)}
+.sidebar .side-brand b{display:block;font-size:17px;font-weight:700;color:#fff;letter-spacing:.01em}
+.sidebar .side-brand span{font-size:11.5px;color:#9FB6C9}
+.sidebar nav{padding:12px 10px;display:flex;flex-direction:column;gap:2px;overflow-y:auto}
+.sidebar nav a{color:#C9D9E6;text-decoration:none;font-size:13.5px;font-weight:550;padding:9px 12px;border-radius:7px;display:block}
+.sidebar nav a:hover{background:rgba(255,255,255,.08);color:#fff}
+.sidebar nav a.active{background:#fff;color:var(--brand);font-weight:650}
+.sidebar .side-foot{margin-top:auto;padding:14px 18px;border-top:1px solid rgba(255,255,255,.14);font-size:11.5px;color:#9FB6C9;line-height:1.5}
+@media(max-width:960px){
+  .sidebar{position:static;width:auto}
+  .sidebar .side-brand{display:none}
+  .sidebar nav{flex-direction:row;overflow-x:auto;padding:10px}
+  .sidebar .side-foot{display:none}
+}
+
+/* ---------- top bar ---------- */
+header.topbar{background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10}
+.topbar-in{max-width:1180px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.logo{width:40px;height:40px;flex:none;border-radius:8px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;letter-spacing:.03em}
+.brand h1{font-size:19px}
+.brand p{margin:1px 0 0;color:var(--secondary);font-size:12.5px}
+.pill{display:inline-flex;align-items:center;gap:7px;background:var(--muted-bg);border:1px solid var(--border);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600;color:var(--secondary)}
+.pill.ok{color:var(--success);border-color:var(--success-border);background:var(--success-bg)}
+.pill.bad{color:var(--error);border-color:var(--error-border);background:var(--error-bg)}
+.pill.live{margin-left:auto}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--success);flex:none}
+.dot.off{background:var(--error)}
+
+/* ---------- layout & cards ---------- */
+.wrap{max-width:1180px;margin:0 auto;padding:24px 24px 8px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 22px;margin-bottom:18px;box-shadow:0 1px 2px rgba(24,35,45,.05)}
+.card-head{display:flex;gap:14px;align-items:flex-start;margin-bottom:8px}
+.card-head h2{font-size:16.5px}
+.card-head p{margin:0;color:var(--secondary);font-size:13.5px;max-width:760px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:960px){.grid2{grid-template-columns:1fr}}
+.hint{color:var(--secondary);font-size:13px;line-height:1.55}
+.empty{border:1px dashed var(--border);border-radius:8px;background:#FAFBFC;color:var(--secondary);padding:16px;text-align:center;font-size:13.5px}
+.rowline{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 2px;border-bottom:1px solid var(--muted-bg);font-size:13.5px}
+.rowline:last-child{border-bottom:none}
+footer{max-width:1180px;margin:0 auto;padding:10px 24px 28px;color:var(--secondary);font-size:12px}
+
+/* ---------- buttons ---------- */
+button{font-family:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;font-size:13.5px;font-weight:600;cursor:pointer;text-decoration:none;line-height:1.3}
+.btn:hover:not(:disabled){background:var(--brand2);border-color:var(--brand2)}
+.btn.green{background:var(--success);border-color:var(--success)}
+.btn.green:hover:not(:disabled){background:#1F6644;border-color:#1F6644}
+.btn.grey{background:var(--surface);color:var(--text);border-color:var(--input-border)}
+.btn.grey:hover:not(:disabled){background:var(--muted-bg);border-color:var(--brand2)}
+.btn.small{padding:7px 12px;font-size:12.5px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--brand2);outline-offset:2px}
+
+/* ---------- forms ---------- */
+label{display:block;font-size:13px;font-weight:600;color:#33465A;margin:14px 0 5px}
+input[type=text],input[type=password],input[type=number],select{width:100%;background:#fff;border:1.5px solid var(--input-border);border-radius:8px;color:var(--text);padding:10px 12px;font-size:14.5px;font-family:inherit}
+textarea{width:100%;background:#fff;border:1.5px solid var(--input-border);border-radius:8px;color:var(--text);padding:12px;font-size:13px;font-family:var(--mono);line-height:1.55;resize:vertical}
+input:focus,textarea:focus,select:focus{border-color:var(--brand2);outline:none;box-shadow:0 0 0 3px rgba(49,95,120,.18)}
+
+/* ---------- status / feedback ---------- */
+.result{border-radius:8px;padding:13px 16px;margin:14px 0;font-size:13.5px;border:1px solid var(--border);background:#FAFBFC}
+.result.ok{background:var(--success-bg);border-color:var(--success-border);color:#1E5B3F}
+.result.err{background:var(--error-bg);border-color:var(--error-border);color:#8E3333}
+.tag{display:inline-block;font-size:11.5px;font-weight:650;border-radius:6px;padding:2px 8px;border:1px solid var(--border);color:var(--secondary);background:#FAFBFC;white-space:nowrap}
+.tag.ok{color:var(--success);border-color:var(--success-border);background:var(--success-bg)}
+.tag.bad{color:var(--error);border-color:var(--error-border);background:var(--error-bg)}
+.tag.wait{color:var(--warning);border-color:var(--warning-border);background:var(--warning-bg)}
+.tag.new{color:var(--warning);border-color:var(--warning-border);background:var(--warning-bg)}
+
+/* ---------- login overlay ---------- */
+.login-overlay{position:fixed;inset:0;background:rgba(24,35,45,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:18px}
+.login-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px;width:100%;max-width:380px;box-shadow:0 8px 28px rgba(24,35,45,.18)}
+.login-logo{width:48px;height:48px;border-radius:9px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;margin:0 auto 12px}
+.login-brand{text-align:center}
+.login-card h2{font-size:19px;text-align:center}
+.login-card .sub{color:var(--secondary);font-size:13px;text-align:center;margin:4px 0 6px}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
+}
+.topbar-right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pill.demo{background:var(--muted-bg);color:var(--secondary);border:1px solid var(--border);font-size:11px;letter-spacing:.05em}

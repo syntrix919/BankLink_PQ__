@@ -4,100 +4,50 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Security Monitor — BankLink-PQ</title>
+<link rel="stylesheet" href="/assets/app.css">
 <style>
-  :root{--bg:#070d1a;--panel:#0e1626;--panel2:#0a1220;--border:#1d2b45;--border2:#26395e;--text:#e8eef8;--muted:#93a7c4;--faint:#5f7495;--blue:#3b82f6;--green:#22c55e;--green-d:#16a34a;--red:#ef4444;--amber:#f59e0b;--purple:#a855f7}
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1100px 500px at 50% -10%,#12264a 0%,transparent 60%),var(--bg);color:var(--text);min-height:100vh}
-  button{font-family:inherit}
-  button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-  header.topbar{background:linear-gradient(180deg,#0d1d38,#0a1528);border-bottom:1px solid var(--border);padding:15px 24px;position:sticky;top:0;z-index:20}
-  .topbar-in{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .brand{display:flex;align-items:center;gap:14px}
-  .logo{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 6px 18px rgba(37,99,235,.45)}
-  .brand h1{font-size:20px;line-height:1.15}
-  .brand p{color:var(--muted);font-size:12.5px;margin-top:2px}
-  .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:999px;background:#16263f;color:#b9cbe4;border:1px solid var(--border2);white-space:nowrap}
-  .pill.ok{background:#07301b;color:#7ee2a8;border-color:#166534}
-  .pill.bad{background:#3d0a0a;color:#fca5a5;border-color:#991b1b}
-  .pill.live{background:#082f4d;color:#7dd3fc;border-color:#075985}
-  .pill.demo{background:#2a2003;color:#fcd34d;border-color:#92600a}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
-  .dot.off{background:var(--red);box-shadow:0 0 8px var(--red)}
-  .wrap{max-width:1280px;margin:0 auto;padding:24px 18px 48px}
-  .card{background:linear-gradient(180deg,#101b30,#0d1626);border:1px solid var(--border);border-radius:16px;padding:24px;margin-bottom:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
-  .card-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}
-  .card-head .icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:19px;background:#16294a;border:1px solid var(--border2)}
-  .card-head h2{font-size:18px;line-height:1.3}
-  .card-head p{color:var(--muted);font-size:12.5px;margin-top:3px;line-height:1.5}
-  .card h3{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:22px 0 8px}
-  .hint{color:var(--muted);font-size:12.5px;line-height:1.6}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-  @media(max-width:960px){.grid2{grid-template-columns:1fr}}
-  label{display:block;font-size:11px;font-weight:800;color:var(--faint);margin:16px 0 6px;text-transform:uppercase;letter-spacing:.07em}
-  input[type=text],input[type=password]{width:100%;background:var(--panel2);border:1px solid var(--border2);color:var(--text);border-radius:10px;padding:11px 12px;font-size:13.5px}
-  input:focus{border-color:var(--blue)}
-  button.btn{background:linear-gradient(180deg,#2f6fed,#2563eb);color:#fff;border:1px solid #3b82f6;padding:11px 18px;border-radius:10px;font-weight:700;cursor:pointer;font-size:14px;margin-top:14px;transition:all .15s}
-  button.btn:hover{filter:brightness(1.12)}
-  button.btn.green{background:linear-gradient(180deg,#1db954,#16a34a);border-color:#22c55e}
-  button.btn.grey{background:#1e2c47;border-color:var(--border2);color:#c7d6ee}
-  button.btn.small{padding:7px 12px;font-size:12.5px;margin-top:0}
-  code{background:#0a1526;border:1px solid #1b2c4b;padding:2px 6px;border-radius:6px;font-size:11px;word-break:break-all}
-  .feed{display:flex;flex-direction:column;gap:8px;max-height:440px;overflow:auto;padding-right:2px}
-  .ev{background:#0c1626;border:1px solid #1c2c4a;border-left:4px solid var(--blue);border-radius:10px;padding:11px 13px}
-  .ev.receipt{border-left-color:var(--green)} .ev.rejected{border-left-color:var(--red)}
-  .ev.attack{border-left-color:var(--purple)} .ev.security{border-left-color:var(--amber)}
-  .ev b{font-size:13px}
-  .ev small{color:var(--faint);display:block;margin-top:2px;font-size:11px}
-  .ev p{color:var(--muted);font-size:12px;margin-top:4px;line-height:1.55}
-  table{width:100%;border-collapse:collapse;font-size:12.5px}
-  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:top}
-  th{color:var(--faint);text-transform:uppercase;font-size:10.5px;letter-spacing:.07em}
-  td{color:#c9d8ee}
-  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#1e2c47;color:#b9cbe4;border:1px solid var(--border2)}
-  .tag.ok{background:#07301b;color:#7ee2a8;border-color:#166534}
-  .tag.wait{background:#3a2104;color:#fcd34d;border-color:#92600a}
-  .tag.bad{background:#3d0a0a;color:#fca5a5;border-color:#991b1b}
-  .result{margin-bottom:18px;border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.65;display:none}
-  .result.ok{display:block;background:#052e16;border:1px solid #166534;color:#bbf7d0}
-  .result.err{display:block;background:#450a0a;border:1px solid #991b1b;color:#fecaca}
-  .terminal{background:#0b1220;border:1px solid #263b5e;border-radius:12px;padding:12px 14px;font-size:12px;white-space:pre-wrap;word-break:break-word;color:#c7d6ee}
-  .verdict{border-radius:14px;padding:20px;font-weight:800;font-size:16.5px;text-align:center;margin-top:14px;line-height:1.55}
-  .v-wait{background:#111c2e;color:#cbd5e1;border:1px solid var(--border2)}
-  .v-safe{background:linear-gradient(180deg,#07301b,#052e16);color:#86efac;border:1px solid var(--green-d);box-shadow:0 0 0 1px #14532d,0 10px 30px rgba(34,197,94,.15)}
-  .v-leak{background:#450a0a;color:#fca5a5;border:1px solid var(--red)}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:16px}
-  .stat{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:16px 12px;text-align:center}
-  .stat b{font-size:24px;display:block;line-height:1.2;font-variant-numeric:tabular-nums}
-  .stat span{color:var(--faint);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
-  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
-  .viz{position:relative;height:210px;margin:14px 0 6px;background:radial-gradient(600px 220px at 50% 0%,#102242 0%,#081222 70%);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0 6px}
+  .stat{background:#FAFBFC;border:1px solid var(--border);border-radius:8px;padding:14px 10px;text-align:center}
+  .stat b{font-size:22px;display:block;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--brand)}
+  .stat span{color:var(--secondary);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:650}
+  .verdict{border-radius:9px;padding:14px 18px;font-weight:650;font-size:14.5px;text-align:center;margin-top:14px;border:1px solid var(--border)}
+  .v-wait{background:#FAFBFC;color:var(--secondary)}
+  .v-safe{background:var(--success-bg);border-color:var(--success-border);color:#1E5B3F}
+  .v-leak{background:var(--error-bg);border-color:var(--error-border);color:#8E3333}
+  .viz{position:relative;height:200px;margin:14px 0 6px;background:var(--muted-bg);border:1px solid var(--border);border-radius:10px;overflow:hidden}
   .viz-node{position:absolute;text-align:center;width:120px;transform:translate(-50%,-50%);z-index:3}
-  .viz-icon{font-size:29px;width:58px;height:58px;margin:0 auto 5px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#12233f;border:1.5px solid var(--border2);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  .viz-icon{font-size:17px;font-weight:700;width:46px;height:46px;margin:0 auto 5px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;border:1.5px solid var(--input-border);color:var(--brand)}
   .viz-a{left:13%;top:36%} .viz-b{left:87%;top:36%} .viz-h{left:50%;top:80%}
-  .viz-b .viz-icon{border-color:#166534} .viz-h .viz-icon{background:#2a1440;border-color:#4c2a72}
-  .viz-node b{display:block;font-size:12.5px}
-  .viz-node span{font-size:10.5px;color:var(--faint)}
-  .viz-line-ab{position:absolute;left:13%;top:36%;width:74%;border-top:2px dashed #2b4a73}
-  .viz-line-mid{position:absolute;left:50%;top:36%;height:44%;border-left:2px dashed #4c2a72}
-  .viz-packet{position:absolute;left:13%;top:36%;width:42px;height:42px;border-radius:50%;z-index:4;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;font-size:19px;opacity:0;background:linear-gradient(135deg,#2563eb,#0ea5e9);border:1.5px solid #7dd3fc;box-shadow:0 0 18px rgba(56,189,248,.55)}
-  .viz-shield{position:absolute;left:50%;top:80%;width:54px;height:54px;border-radius:50%;z-index:5;transform:translate(-50%,-50%) scale(.4);display:flex;align-items:center;justify-content:center;font-size:26px;opacity:0;background:#052e16;border:1.5px solid var(--green-d);box-shadow:0 0 22px rgba(34,197,94,.6)}
-  .empty{border:1.5px dashed var(--border2);border-radius:12px;padding:22px;text-align:center;color:var(--faint);font-size:13px}
-  .login-overlay{position:fixed;inset:0;background:rgba(3,8,20,.96);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
-  .login-card{background:linear-gradient(180deg,#111d33,#0d1626);border:1px solid var(--border2);border-radius:20px;padding:34px 30px;width:100%;max-width:410px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
-  .login-logo{width:60px;height:60px;margin:0 auto;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:30px;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 10px 26px rgba(37,99,235,.45)}
-  .login-card h2{font-size:22px;margin:16px 0 4px;text-align:center}
-  .login-card .sub{color:var(--muted);font-size:13px;text-align:center;line-height:1.5}
-  .login-brand{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);text-align:center;font-weight:800}
-  footer{max-width:1280px;margin:0 auto;text-align:center;color:var(--faint);font-size:12px;padding:8px 16px 30px;line-height:1.8}
-  ::-webkit-scrollbar{width:9px;height:9px} ::-webkit-scrollbar-thumb{background:#24365a;border-radius:6px} ::-webkit-scrollbar-track{background:transparent}
+  .viz-b .viz-icon{border-color:var(--success)}
+  .viz-h .viz-icon{background:var(--error-bg);border-color:var(--error);color:var(--error)}
+  .viz-node b{display:block;font-size:12.5px;color:var(--text)}
+  .viz-node span{font-size:11px;color:var(--secondary)}
+  .viz-line-ab{position:absolute;left:13%;top:36%;width:74%;border-top:2px dashed #9FB3C8}
+  .viz-line-mid{position:absolute;left:50%;top:36%;height:44%;border-left:2px dashed #9FB3C8}
+  .viz-packet{position:absolute;left:13%;top:36%;width:46px;height:46px;border-radius:50%;z-index:4;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;opacity:0;background:var(--brand2);color:#fff;border:1.5px solid var(--brand)}
+  .viz-shield{position:absolute;left:50%;top:80%;width:44px;height:44px;border-radius:50%;z-index:5;transform:translate(-50%,-50%) scale(.4);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;opacity:0;background:var(--success-bg);color:var(--success);border:1.5px solid var(--success-border)}
+  .feed{display:flex;flex-direction:column;gap:8px;max-height:480px;overflow:auto}
+  .ev{background:#FAFBFC;border:1px solid var(--border);border-left:3px solid var(--brand2);border-radius:8px;padding:10px 14px}
+  .ev small{display:block;color:var(--secondary);font-size:11.5px;margin-top:2px}
+  .ev p{margin:4px 0 0;font-size:13px;color:#33465A}
+  .ev.attack{border-left-color:var(--error)} .ev.security{border-left-color:var(--warning)}
+  .ev.rejected{border-left-color:var(--error)} .ev.receipt{border-left-color:var(--success)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{border-bottom:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:var(--muted-bg);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--secondary);font-weight:650}
+  .terminal{background:#18232D;border:1px solid #18232D;border-radius:9px;padding:14px 16px;font-size:12px;white-space:pre-wrap;word-break:break-word;color:#DCE5EE;max-height:260px;overflow:auto}
+  ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-track{background:var(--muted-bg)}::-webkit-scrollbar-thumb{background:#B9C6D2;border-radius:5px}
 </style>
 </head>
 <body>
+<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/">All dashboards</a><a href="/monitor" class="active">Monitor</a><a href="/bank-a">Bank A — Sender</a><a href="/bank-b">Bank B — Receiver</a><a href="/hacker">Security Testing</a><a href="/hacker#hackerLab">Hacker Lab</a><a href="/hacker#tamperLab">Tamper Lab</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
+
 
 <div id="loginOverlay" class="login-overlay" style="display:none">
   <div class="login-card">
     <div class="login-brand">BankLink-PQ · Secure Console</div>
-    <div class="login-logo" style="margin-top:14px">🛡</div>
+    <div class="login-logo" style="margin-top:14px">BL</div>
     <h2>Security Monitor Login</h2>
     <p class="sub">Sign in as monitor to continue</p>
     <p class="hint" style="margin-top:14px;text-align:center">This website is locked to <b>Security Monitor</b> — PIN only, sign in with the username below and your PIN.<br>Looking for Security Testing &amp; Attack Simulation? Open the <a href="/hacker" style="color:#7dd3fc">Network Attacker Tool</a> — it has no login.<br><a href="/login" style="color:#7dd3fc">All dashboards page →</a></p>
@@ -106,7 +56,7 @@
     <label for="loginPin">PIN</label>
     <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
     <p id="loginError" style="color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px"></p>
-    <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">🔐 Sign in</button>
+    <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">Sign in</button>
     <p class="hint" style="margin-top:12px;text-align:center">You stay signed in on this laptop until you log out.</p>
   </div>
 </div>
@@ -114,13 +64,13 @@
 <header class="topbar">
   <div class="topbar-in">
     <div class="brand">
-      <div class="logo">🛡</div>
+      <div class="logo">BL</div>
       <div>
         <h1>Security Monitor</h1>
         <p>Watching every transfer and every attack — live</p>
       </div>
     </div>
-    <div class="topbar-right" style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <div class="topbar-right">
       <span class="pill demo">DEMO · SYNTHETIC DATA</span>
       <span class="pill" id="probeBadge">Crypto probe: …</span>
       <span class="pill live" id="liveBadge"><span class="dot"></span>Connecting…</span>
@@ -134,7 +84,7 @@
 
   <section class="card" id="monitorCard">
     <div class="card-head">
-      <div class="icon">🛡</div>
+      
       <div>
         <h2>Did we catch the hacker?</h2>
         <p>Live verdict on every attack attempt.</p>
@@ -143,11 +93,11 @@
     <div class="viz" id="viz">
       <div class="viz-line-ab"></div>
       <div class="viz-line-mid"></div>
-      <div class="viz-node viz-a"><div class="viz-icon">🏦</div><b>Bank A</b><span>sender</span></div>
-      <div class="viz-node viz-b"><div class="viz-icon">🏛️</div><b>Bank B</b><span>receiver</span></div>
-      <div class="viz-node viz-h"><div class="viz-icon" id="vizHackerIcon">🥷</div><b>Hacker</b><span>on the network</span></div>
-      <div class="viz-packet" id="vizPacket">🔒</div>
-      <div class="viz-shield" id="vizShield">🛡</div>
+      <div class="viz-node viz-a"><div class="viz-icon">A</div><b>Bank A</b><span>sender</span></div>
+      <div class="viz-node viz-b"><div class="viz-icon">B</div><b>Bank B</b><span>receiver</span></div>
+      <div class="viz-node viz-h"><div class="viz-icon" id="vizHackerIcon">H</div><b>Hacker</b><span>on the network</span></div>
+      <div class="viz-packet" id="vizPacket">PQ</div>
+      <div class="viz-shield" id="vizShield">✓</div>
     </div>
     <p class="hint" id="vizStatus" style="text-align:center">Live traffic: Bank A ⇄ Bank B. Hacker attempts appear here instantly.</p>
     <div class="verdict v-wait" id="verdictBanner">⏳ Waiting for a hacker attack…</div>
@@ -173,7 +123,7 @@
 
   <section class="card" id="extTestCard" style="border-color:#14532d">
     <div class="card-head">
-      <div class="icon" style="background:#052e16;border-color:#14532d">🧪</div>
+      
       <div>
         <h2>External Security Testing — actual evidence</h2>
         <p>Populated only from real server state: requests actually received by this server and security events it actually logged. <b>SIMULATION</b> = controlled in-app attack lab. <b>EXTERNAL</b> = a request that arrived at a public tester endpoint from a recorded source IP (run the staging environment per STAGING.md for a tester on a separate network).</p>
@@ -196,7 +146,7 @@
   <div class="grid2">
     <section class="card">
       <div class="card-head">
-        <div class="icon">📡</div>
+        
         <div>
           <h2>Live Activity</h2>
           <p>Every message and attack, in real time.</p>
@@ -207,7 +157,7 @@
 
     <section class="card">
       <div class="card-head">
-        <div class="icon">📦</div>
+        
         <div>
           <h2>Transfers on the wire</h2>
           <p>Ciphertext and signatures only — never plaintext.</p>
@@ -247,7 +197,7 @@ async function doLogin(){
     if(!res.ok) throw new Error((data.detail&&data.detail.message)||'Login failed');
     _store('bl_token_'+ROLE, data.token);
     document.getElementById('loginOverlay').style.display='none';
-    showResult('ok','🔐 Signed in as <b>Security Monitor (monitor)</b> — judge screen.');
+    showResult('ok','Signed in as <b>Security Monitor (monitor)</b> — judge screen.');
     await refresh();
   }catch(e){ err.textContent='❌ '+e.message; }
 }
@@ -293,8 +243,8 @@ async function vizTransfer(tx){
   if(vizState.busy) return; vizState.busy=true;
   const p=document.getElementById('vizPacket'), s=document.getElementById('vizStatus');
   if(!p||!s){ vizState.busy=false; return; }
-  p.textContent='🔒';
-  s.textContent='🔒 '+(tx.filename||'document')+' encrypted — travelling Bank A → Bank B…';
+  p.textContent='PQ';
+  s.textContent=''+(tx.filename||'document')+' encrypted — travelling Bank A → Bank B…';
   try{
     await p.animate([
       {left:'13%',top:'36%',opacity:1},
@@ -315,8 +265,8 @@ async function vizAttack(){
   const p=document.getElementById('vizPacket'), s=document.getElementById('vizStatus');
   const sh=document.getElementById('vizShield'), hi=document.getElementById('vizHackerIcon');
   if(!p||!s){ vizState.busy=false; return; }
-  p.textContent='🔒';
-  s.textContent='🥷 Hacker grabs the transfer mid-way…';
+  p.textContent='PQ';
+  s.textContent='Hacker grabs the transfer mid-way…';
   try{
     await p.animate([
       {left:'13%',top:'36%',opacity:1},
@@ -336,7 +286,7 @@ async function vizAttack(){
   if(hi) hi.animate(
     [{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(-4px)'},{transform:'translateX(0)'}],
     {duration:400});
-  s.textContent='🛡 BLOCKED — the file stays encrypted. Hacker gets nothing.';
+  s.textContent='BLOCKED — the file stays encrypted. Hacker gets nothing.';
   await _wait(1100);
   if(sh) sh.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'});
   try{ await p.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'}).finished; }catch(e){}
@@ -370,7 +320,7 @@ function render(state){
       banner.textContent='⚠ DATA LEAKED — the hacker got the document in '+sum.leaked+' attempt(s).';
     } else {
       banner.className='verdict v-safe';
-      banner.textContent='🛡 HACKER CAUGHT & BLOCKED — '+sum.blocked+'/'+sum.attempts+' attacks failed · Data leaked: 0 times';
+      banner.textContent='HACKER CAUGHT & BLOCKED — '+sum.blocked+'/'+sum.attempts+' attacks failed · Data leaked: 0 times';
     }
   }
   const items = state.attack_log || [];
