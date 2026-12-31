@@ -567,3 +567,27 @@ def test_status_badge_says_server_connected_not_live_peer():
         assert "Server connected" in page
         assert "Connecting to server…" in page
         assert "Server unreachable — retrying…" in page
+
+
+def test_signin_page_identifies_as_demo_and_loads_nothing_external():
+    """Chrome Safe Browsing flagged the deployment as deceptive (a PIN form
+    on a shared *.vercel.app subdomain looks phishing-shaped to Google's
+    classifier). The sign-in page must therefore identify itself clearly
+    as a synthetic demonstration, warn against real credentials, carry a
+    real favicon — and no page may ever load third-party resources."""
+    import re
+
+    client = TestClient(app)
+    landing = client.get("/").text
+    assert "Demonstration system — synthetic data only" in landing
+    assert "Never enter a real password, PIN, or card number" in landing
+    assert 'rel="icon"' in landing
+    assert "BankLink-PQ (demonstration system)" in landing
+    pages = [landing]
+    for role, path in (("bank-a", "/bank-a"), ("bank-b", "/bank-b"),
+                       ("monitor", "/monitor")):
+        c = TestClient(app)
+        _hdr(c, role)
+        pages.append(c.get(path).text)
+    for page in pages:
+        assert not re.search(r'(src|href)\s*=\s*"https?://', page)
