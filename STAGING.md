@@ -17,7 +17,7 @@ external network can assess it. Nothing here targets any third-party system.
 | Container/image config in repo | None before this change; see `staging/` (added for staging) |
 | Authentication | Server-side role PINs (bank-a/bank-b/monitor) → stateless HMAC tokens, 12 h, logout denylist; 5 failed logins/IP/min → 429 + Monitor security event |
 | Authorization | Per-endpoint role matrix in `src/backend/main.py` (`_require`) |
-| External tester recording | The standalone tester marks genuine requests with `X-BankLink-Tester: 1`; the server records source IP + operation (`external_testing` in `/api/state`). The in-app Security Testing page (`/hacker`) Hacker Lab/Tamper Lab endpoints are likewise recorded. |
+| External tester recording | The standalone tester marks genuine requests with `X-BankLink-Tester: 1`; the server records source IP + operation (`external_testing` in `/api/state`). There is no in-app attack/tamper lab; all testing is external. |
 | Logging | Persistent JSONL audit log (`BANKLINK_AUDIT_LOG_PATH`, staging `./logs/audit.jsonl`) + in-memory Monitor feed |
 
 What prevents genuine external testing today: no team-controlled Internet-facing
@@ -97,8 +97,9 @@ server-side with the tester's real source IP and appears in the Monitor
 2. Bank B verifies + issues the offer (`/bank-b`).
 3. Bank A sends the encrypted file; receipt returns.
 4. Monitor (`/monitor`) shows the transfer streaming in live.
-5. **SIMULATION (labelled as such):** on `/hacker`, run Hacker Lab attacks and
-   Tamper Lab scenarios — blocked and logged by the Monitor verdict.
+5. **External only:** there is no in-app Hacker Lab/Tamper Lab. Run the
+   standalone External Security Tester from a separate machine; its
+   header-marked requests are recorded and shown in the Monitor.
 6. **EXTERNAL:** the authorized tester, from a separate
    network, runs the §4 programme against the staging URL; the Monitor
    “External Security Testing” section records each request with its real

@@ -4,8 +4,9 @@ Separate websites, one per role — each page contains only its own UI:
   GET  /bank-a   Bank A sender      (username bank-a, PIN 1111)
   GET  /bank-b   Bank B receiver    (username bank-b, PIN 2222)
   GET  /monitor  Security Monitor   (username monitor, PIN 7777, judge screen)
-  GET  /  + /login  Dashboard chooser page (no login here; sign in on the dashboard you open)
-  GET  /hacker + /attack  Security Testing & Attack Simulation (NO login)
+  GET  /  + /login  Sign-in page (role + username + PIN). No dashboard is
+                    served before sign-in; after sign-in each role can only
+                    reach its own dashboard (server-side gate + cookie).
 
 There is no in-built hacking/simulation system: security testing is done
 genuinely from outside by the standalone External Security Tester
@@ -14,7 +15,9 @@ the server records them with their real source IP for the Monitor.
 
 Security model (demo-grade, server-enforced):
   - POST /api/login {role, username, pin} -> expiring bearer token
-    (X-Session-Token). PINs/usernames come from env with demo defaults
+    (X-Session-Token header for API/tester clients; HttpOnly bl_session
+    cookie for browsers, which the page routes are gated with).
+    PINs/usernames come from env with demo defaults
     (refused in staging/production strict mode — see BANKLINK_ENV).
   - Role authorization: bank-a only REQUEST/TRANSFER, bank-b only OFFER,
     monitor only RESET; STATE needs any token.
@@ -46,7 +49,7 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from .crypto import probe_profile
 from .service import BankLinkService, ProtocolError
@@ -153,24 +156,12 @@ def _verify_token(token: str) -> str | None:
     return role
 
 
-def _rate_limit(request: Request, bucket: str, limit: int, window: int = 60) -> None:
-    """Sliding-window rate limit for public attacker-simulation endpoints."""
-    ip = request.client.host if request.client else "unknown"
-    key = f"{bucket}:{ip}"
-    now = time.time()
-    hits = [t for t in RATE_BUCKETS.get(key, []) if now - t < window]
-    RATE_BUCKETS[key] = hits
-    if len(hits) >= limit:
-        service.security_event("Rate limit hit", f"{bucket} from {ip}",
-                               source=ip, auth_result="n/a")
-        raise HTTPException(status_code=429,
-                            detail={"code": "rate_limited",
-                                    "message": "Too many requests — slow down"})
-    hits.append(now)
 
 
 def _role_for_token(request: Request) -> str | None:
-    return _verify_token(request.headers.get("x-session-token", ""))
+    token = (request.headers.get("x-session-token", "")
+             or request.cookies.get("bl_session", ""))
+    return _verify_token(token)
 
 
 def _require(request: Request, *roles: str) -> str:
@@ -182,6 +173,20 @@ def _require(request: Request, *roles: str) -> str:
         raise HTTPException(status_code=403,
                             detail={"code": "forbidden", "message": f"Role '{role}' cannot do this"})
     return role
+
+
+ROLE_HOME = {"bank-a": "/bank-a", "bank-b": "/bank-b", "monitor": "/monitor"}
+
+
+def _gate(request: Request, role: str):
+    """Page-level access control: no dashboard HTML is served before sign-in,
+    and a signed-in user can only ever reach their own dashboard."""
+    actual = _role_for_token(request)
+    if actual is None:
+        return RedirectResponse("/", status_code=302)
+    if actual != role:
+        return RedirectResponse(ROLE_HOME[actual], status_code=302)
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -249,36 +254,35 @@ def app_css() -> Response:
 
 @app.get("/", response_class=HTMLResponse)
 @app.get("/login", response_class=HTMLResponse)
-def login_page() -> str:
+def login_page(request: Request):
+    """Sign-in page. Already signed in? Go straight to your own dashboard —
+    there is no dashboard content on this page."""
+    actual = _role_for_token(request)
+    if actual is not None:
+        return RedirectResponse(ROLE_HOME[actual], status_code=302)
     return _page("login.html")
 
 
 @app.get("/monitor", response_class=HTMLResponse)
-def monitor_page() -> str:
-    return _page("monitor.html")
+def monitor_page(request: Request):
+    return _gate(request, "monitor") or _page("monitor.html")
 
 
 @app.get("/bank-a", response_class=HTMLResponse)
-def bank_a_page() -> str:
-    return _page("bank_a.html")
+def bank_a_page(request: Request):
+    return _gate(request, "bank-a") or _page("bank_a.html")
 
 
 @app.get("/bank-b", response_class=HTMLResponse)
-def bank_b_page() -> str:
-    return _page("bank_b.html")
-
-
-@app.get("/hacker", response_class=HTMLResponse)
-@app.get("/attack", response_class=HTMLResponse)
-def hacker_page() -> str:
-    return _page("hacker.html")
+def bank_b_page(request: Request):
+    return _gate(request, "bank-b") or _page("bank_b.html")
 
 
 # --------------------------------------------------------------------------
 # Auth endpoints
 # --------------------------------------------------------------------------
 @app.post("/api/login")
-async def login(request: Request) -> dict:
+async def login(request: Request) -> JSONResponse:
     ip = request.client.host if request.client else "unknown"
     now = time.time()
     failures = [t for t in LOGIN_FAILURES.get(ip, []) if now - t < LOGIN_WINDOW_SECONDS]
@@ -312,16 +316,33 @@ async def login(request: Request) -> dict:
     token = _issue_token(role)
     service.security_event("Login successful", f"Role '{role}' logged in from {ip}",
                            source=ip, auth_result="SUCCESS")
-    return {"token": token, "role": role, "username": expected_user,
-            "expires_in": SESSION_TTL_SECONDS}
+    # Browsers get the same token as an HttpOnly cookie: page routes are
+    # gated server-side with it, so no dashboard is served before sign-in.
+    # API/tester clients may keep using the token in the JSON body/header.
+    resp = JSONResponse({"token": token, "role": role, "username": expected_user,
+                         "expires_in": SESSION_TTL_SECONDS})
+    secure = (request.url.scheme == "https"
+              or request.headers.get("x-forwarded-proto", "") == "https")
+    resp.set_cookie("bl_session", token, max_age=SESSION_TTL_SECONDS, path="/",
+                    httponly=True, samesite="lax", secure=secure)
+    return resp
 
 
 @app.post("/api/logout")
-async def logout(request: Request) -> dict:
+async def logout(request: Request) -> JSONResponse:
     _require(request)
-    token = request.headers.get("x-session-token", "")
+    token = (request.headers.get("x-session-token", "")
+             or request.cookies.get("bl_session", ""))
     REVOKED[token] = time.time() + SESSION_TTL_SECONDS
-    return {"status": "logged_out"}
+    resp = JSONResponse({"status": "logged_out"})
+    resp.delete_cookie("bl_session", path="/")
+    return resp
+
+
+@app.get("/api/session")
+def session_info(request: Request) -> dict:
+    """Who is signed in (browser cookie or API token)? 401 if nobody."""
+    return {"role": _require(request)}
 
 
 # --------------------------------------------------------------------------
@@ -383,33 +404,6 @@ async def create_offer(request: Request) -> dict:
 async def create_transfer(request: Request) -> dict:
     _require(request, "bank-a")
     return _guard(service.create_transfer, await _json_body(request))
-
-
-@app.get("/api/network/capture")
-def network_capture(request: Request) -> dict:
-    """Attacker-tool feed: observable wire metadata only (no account needed)."""
-    _rate_limit(request, "capture", limit=180)
-    service.note_tester_activity(request.client.host if request.client else "unknown",
-                                 "network_capture")
-    return service.network_capture()
-
-
-@app.post("/api/tamper/{scenario}")
-async def tamper(scenario: str, request: Request) -> dict:
-    # External-attacker simulation: unauthenticated by design, rate-limited.
-    _rate_limit(request, "attack", limit=60)
-    service.note_tester_activity(request.client.host if request.client else "unknown",
-                                 f"tamper:{scenario}")
-    return _guard(service.run_tamper, scenario)
-
-
-@app.post("/api/attack/{scenario}")
-async def attack(scenario: str, request: Request) -> dict:
-    # External-attacker simulation: unauthenticated by design, rate-limited.
-    _rate_limit(request, "attack", limit=60)
-    service.note_tester_activity(request.client.host if request.client else "unknown",
-                                 f"attack:{scenario}")
-    return _guard(service.run_attack, scenario)
 
 
 @app.post("/api/reset")
