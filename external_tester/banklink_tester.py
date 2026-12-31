@@ -101,8 +101,9 @@ class Client:
             raw_sock.close()
 
 
-def login(c: Client, role: str, pin: str):
-    code, data = c.request("POST", "/api/login", {"role": role, "pin": pin})
+def login(c: Client, role: str, pin: str, username: str | None = None):
+    code, data = c.request("POST", "/api/login",
+                           {"role": role, "username": username or role, "pin": pin})
     tok = data.get("token") if isinstance(data, dict) else None
     return code, tok, data
 
