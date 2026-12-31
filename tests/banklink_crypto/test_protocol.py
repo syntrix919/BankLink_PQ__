@@ -593,7 +593,8 @@ def test_signin_page_identifies_as_demo_and_loads_nothing_external():
         # No third-party loads ever; plain anchor links (e.g. to the
         # project's own public source repo) are fine and prove provenance.
         assert not re.search(r'<script[^>]+src\s*=\s*"https?://', page)
-        assert not re.search(r'<link[^>]+href\s*=\s*"https?://', page)
+        no_canonical = re.sub(r'<link[^>]*rel="canonical"[^>]*>', '', page)
+        assert not re.search(r'<link[^>]+href\s*=\s*"https?://', no_canonical)
         assert not re.search(r'<img[^>]+src\s*=\s*"https?://', page)
         assert not re.search(r'<iframe', page)
 
@@ -612,3 +613,42 @@ def test_signin_page_carries_provenance_signals():
     sec = client.get("/.well-known/security.txt")
     assert sec.status_code == 200
     assert "BankLink-PQ" in sec.text and "Expires:" in sec.text
+
+
+def test_seo_and_transport_hardening_routes():
+    """Robots/sitemap served (technical SEO), CSS cacheable, and HSTS is
+    sent exactly when the request arrives over HTTPS (direct or proxied);
+    plain local HTTP must not receive it."""
+    client = TestClient(app)
+    robots = client.get("/robots.txt")
+    assert robots.status_code == 200 and "Disallow: /api/" in robots.text
+    assert "/sitemap.xml" in robots.text
+    sm = client.get("/sitemap.xml")
+    assert sm.status_code == 200 and "<urlset" in sm.text and "<loc>" in sm.text
+    assert "max-age=3600" in client.get("/assets/app.css").headers.get("cache-control", "")
+    plain = client.get("/api/health")
+    assert "strict-transport-security" not in plain.headers
+    secure = client.get("/api/health", headers={"x-forwarded-proto": "https"})
+    assert "max-age=31536000" in secure.headers.get("strict-transport-security", "")
+
+
+def test_warning_text_meets_aa_and_file_input_labelled():
+    """WCAG 2.2 AA: the warning text token must reach >=4.5:1 on white and
+    on its tinted background (was 4.26:1 / 3.86:1); Bank A's file input
+    must have a programmatic label."""
+    def lum(hexc):
+        c = [int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+    def ratio(a, b):
+        l1, l2 = sorted((lum(a), lum(b)), reverse=True)
+        return (l1 + 0.05) / (l2 + 0.05)
+
+    css = TestClient(app).get("/assets/app.css").text
+    assert ratio("#8A5A12", "#FFFFFF") >= 4.5
+    assert ratio("#8A5A12", "#FBF3E2") >= 4.5
+    assert "--warning:#8A5A12" in css
+    c = TestClient(app)
+    _hdr(c, "bank-a")
+    assert '<label for="fileInput">' in c.get("/bank-a").text
