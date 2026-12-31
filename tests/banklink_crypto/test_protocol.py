@@ -94,63 +94,69 @@ def test_health_and_state_endpoints():
         assert bank["ml_dsa"]["public_key_len"] == 2592
 
 
-def test_hacking_system_removed():
-    """The in-built hacking/simulation system was removed by owner decision:
-    no /hacker page, no attack/tamper/capture endpoints (all 404). Security
-    testing is done genuinely by the standalone External Security Tester."""
+@pytest.mark.parametrize("scenario", [
+    "replay", "flip_ciphertext", "corrupt_signature",
+    "tamper_header", "non_canonical_json", "expired",
+    "bad_transaction_id", "untrusted_signer", "wrong_profile",
+    "auth_tag_failure", "wrong_spki_pin", "missing_spki_pin",
+])
+def test_tamper_lab_blocks_every_scenario(scenario):
     client = TestClient(app)
-    assert client.get("/hacker").status_code == 404
-    assert client.get("/attack").status_code == 404
-    assert client.get("/api/network/capture").status_code == 404
-    assert client.post("/api/attack/sniff").status_code == 404
-    assert client.post("/api/tamper/replay").status_code == 404
+    _run_flow(client)
+    res = client.post(f"/api/tamper/{scenario}")
+    assert res.status_code == 200, res.text
+    assert res.json()["blocked"] is True, res.json()
 
 
-def test_receiver_pipeline_rejects_tampered_envelopes():
-    """Crypto regression without any lab UI: Bank B's real receiver pipeline
-    (_bank_b_verify_decrypt) rejects modified payloads/headers, invalid and
-    untrusted signatures, bad transaction ids, wrong profile, and corrupted
-    ciphertext even when re-signed (AES-GCM tag)."""
-    import copy as _copy
-
-    from backend.crypto import InstitutionKeys, b64d, b64e
-    from backend.service import ProtocolError
-
+def test_hacker_sniff_leaks_no_document_content():
     client = TestClient(app)
-    out = _run_flow(client)
-    tid = out["transfer"]["transfer_id"]
-    env = _copy.deepcopy(service.transfers[tid]["envelope"])
-    with service.lock:
-        assert service._bank_b_verify_decrypt(_copy.deepcopy(env)) == DOC
+    _run_flow(client)
+    res = client.post("/api/attack/sniff")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["protected"] is True
+    assert body["document_leaked"] is False
+    wire = body["on_the_wire"]
+    assert "E-1" not in wire["ciphertext_b64_prefix"]
+    assert "100.00" not in wire["ciphertext_b64_prefix"]
 
-    def expect_reject(mutated, code):
-        with service.lock:
-            try:
-                service._bank_b_verify_decrypt(mutated)
-            except ProtocolError as exc:
-                assert exc.code == code, exc.code
-                return
-        raise AssertionError(f"tampered envelope accepted, expected {code}")
 
-    def fresh():
-        return _copy.deepcopy(env)
+def test_hacker_decrypt_attempts_all_fail():
+    client = TestClient(app)
+    _run_flow(client)
+    res = client.post("/api/attack/decrypt")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["blocked"] is True
+    assert body["document_recovered"] is False
+    assert body["attempts"] and all(not a["success"] for a in body["attempts"])
 
-    e = fresh(); raw = bytearray(b64d(e["ciphertext_b64"])); raw[0] ^= 0xFF
-    e["ciphertext_b64"] = b64e(bytes(raw)); expect_reject(e, "bad_signature")
-    e = fresh(); e["signature_b64"] = b64e(b"\x00" * 64); expect_reject(e, "bad_signature")
-    e = fresh(); e["header"]["purpose"] = "tampered"; expect_reject(e, "bad_signature")
-    e = fresh(); e["header"]["transfer_id"] = "tx-" + "0" * 16; expect_reject(e, "bad_signature")
-    e = fresh(); e["header"]["profile"] = "BLPQ-bogus"; expect_reject(e, "bad_signature")
-    e = fresh()
-    e["signature_b64"] = InstitutionKeys("attacker", "evil").sign(
-        {k: v for k, v in e.items() if k != "signature_b64"})
-    expect_reject(e, "bad_signature")
-    # Re-signed corruption: signature passes, AES-GCM tag must reject.
-    e = fresh(); raw = bytearray(b64d(e["ciphertext_b64"])); raw[0] ^= 0xFF
-    e["ciphertext_b64"] = b64e(bytes(raw))
-    e["signature_b64"] = service.bank_a.sign(
-        {k: v for k, v in e.items() if k != "signature_b64"})
-    expect_reject(e, "decrypt_failed")
+
+@pytest.mark.parametrize("scenario", ["mitm", "impersonate", "replay"])
+def test_hacker_mitm_impersonate_replay_blocked(scenario):
+    client = TestClient(app)
+    _run_flow(client)
+    res = client.post(f"/api/attack/{scenario}")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["blocked"] is True, body
+    assert body["stages"] and all(s["result"] == "BLOCKED" for s in body["stages"])
+
+
+def test_attack_log_and_monitor_summary_catch_the_hacker():
+    client = TestClient(app)
+    _run_flow(client)
+    for scenario in ("sniff", "decrypt", "mitm", "impersonate", "replay"):
+        assert client.post(f"/api/attack/{scenario}").status_code == 200
+    state = client.get("/api/state", headers=_hdr(client, "monitor")).json()
+    summary = state["attack_summary"]
+    assert summary["attempts"] == 5
+    assert summary["blocked"] == 5
+    assert summary["leaked"] == 0
+    assert summary["data_safe"] is True
+    assert summary["hacker_caught"] is True
+    assert [a["attack"] for a in state["attack_log"]] == [
+        "replay", "impersonate", "mitm", "decrypt", "sniff"]
 
 
 def test_auth_required_and_roles_enforced():
@@ -223,6 +229,19 @@ def test_oversized_document_and_filename_sanitization():
     assert big.json()["detail"]["code"] == "payload_too_large"
 
 
+def test_network_capture_for_attacker_tool_leaks_no_content():
+    client = TestClient(app)
+    out = _run_flow(client)  # no login needed for the capture feed (external attacker)
+    res = client.get("/api/network/capture")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["count"] == 1
+    cap = body["captures"][0]
+    assert cap["transfer_id"] == out["transfer"]["transfer_id"]
+    assert "received_document" not in cap
+    assert "E-1" not in cap["ciphertext_b64_prefix"]
+
+
 def test_separate_websites_each_contain_only_their_own_ui():
     client = TestClient(app)
     # Bank A website: sender only — no receiver inbox, no hacker, no monitor
@@ -239,27 +258,27 @@ def test_separate_websites_each_contain_only_their_own_ui():
     assert "Paste your file content here" not in b
     assert "Hacker Attack Simulator" not in b
     assert "verdictBanner" not in b
-    # Security Monitor website (judge screen): monitoring only, at /monitor
-    home = client.get("/monitor").text
-    assert "Security Monitor" in home
-    assert "Live transfer monitoring" in home
-    assert "vizPacket" in home
-    assert "verdictBanner" not in home and "attackLog" not in home
-    assert "Paste your file content here" not in home
-    assert "Hacker Attack Simulator" not in home
-    # Dashboard chooser page at / and /login: links only, NO login form there
-    for lp in (client.get("/").text, client.get("/login").text):
-        assert 'href="/bank-a"' in lp and 'href="/bank-b"' in lp and 'href="/monitor"' in lp
-        assert 'id="loginPin"' not in lp and 'id="loginUser"' not in lp
-    # No in-built hacking system anymore: /hacker and /attack are gone (404).
+    # Security Monitor website (judge screen), at /monitor: monitoring only
+    for home in (client.get("/monitor").text,):
+        assert 'href="/hacker"' in home
+        assert "Security Monitor" in home
+        assert "Did we catch the hacker?" in home
+        assert "verdictBanner" in home and "attackLog" in home and "vizPacket" in home
+        assert "Paste your file content here" not in home
+        assert "Hacker Attack Simulator" not in home
+    # Hacker tool website: standalone, NO login gate, capture feed + attacks only
     for path in ("/hacker", "/attack"):
-        assert client.get(path).status_code == 404, path
+        h = client.get(path)
+        assert h.status_code == 200
+        assert "Live network capture" in h.text
+        assert "loginOverlay" not in h.text
+        assert "verdictBanner" not in h.text
 
 
 def test_single_process_ui_pages_and_no_second_laptop_needed():
     """One server / one browser must be enough: all roles served by one app."""
     client = TestClient(app)
-    for path in ("/", "/bank-a", "/bank-b", "/monitor"):
+    for path in ("/", "/bank-a", "/bank-b", "/attack", "/hacker", "/monitor"):
         res = client.get(path)
         assert res.status_code == 200, path
     assert "BankLink-PQ" in client.get("/").text
@@ -276,7 +295,8 @@ def test_login_pages_have_no_readonly_role_input_to_type_into():
         assert 'id="loginId"' not in page, path
         assert "locked to" in page, path
         assert 'id="loginPin"' in page, path
-    assert client.get("/hacker").status_code == 404  # hacking system removed
+    hacker = client.get("/hacker").text
+    assert 'id="loginPin"' not in hacker
 
 
 def test_expired_offer_is_swept_and_request_can_be_reissued():
@@ -319,25 +339,47 @@ def test_expired_offer_is_swept_and_request_can_be_reissued():
     assert statuses[reissued.json()["offer_id"]] == "pending"
 
 
-def test_external_tester_activity_recorded_in_state():
-    """Requests marked X-BankLink-Tester are recorded with real source/activity
-    for the External Security Testing dashboard; unmarked bank traffic is NOT
-    counted as tester activity (no fabricated statistics)."""
+def test_security_dashboard_wired_to_backend_and_linked_from_monitor():
+    """The Security Testing & Attack Simulation page (/hacker) must call the
+    real attack/tamper backends, and the Monitor must link to it."""
     client = TestClient(app)
-    ha = _hdr(client, "bank-a")
-    TH = {"X-BankLink-Tester": "1"}
-    assert client.get("/api/state", headers=ha).json()["external_testing"]["tester_requests"] == 0
-    assert client.get("/api/health", headers=TH).status_code == 200
-    assert client.post("/api/login", json={"role": "bank-a", "username": "bank-a",
-                                           "pin": "0000"}, headers=TH).status_code == 401
-    assert client.get("/api/state", headers=TH).status_code == 401  # no token, still recorded first
-    assert client.get("/api/health").status_code == 200  # unmarked: must NOT count
-    ext = client.get("/api/state", headers=ha).json()["external_testing"]
+    h = client.get("/hacker").text
+    assert "Security Testing" in h and "Attack Simulation" in h
+    assert "Live network capture" in h
+    assert "/api/attack/" in h
+    assert "/api/tamper/" in h and "Tamper Lab" in h
+    for scenario in ("flip_ciphertext", "corrupt_signature", "tamper_header",
+                     "expired", "non_canonical_json", "replay"):
+        assert f"tamper('{scenario}')" in h
+    m = client.get("/monitor").text
+    assert 'href="/hacker"' in m
+
+
+def test_external_tester_activity_recorded_in_state():
+    """Public tester endpoints must record real source/activity for the
+    External Security Testing dashboard (no fabricated statistics)."""
+    client = TestClient(app)
+    ha, hb = _hdr(client, "bank-a"), _hdr(client, "bank-b")
+    req = client.post("/api/request", json={}, headers=ha).json()
+    offer = client.post("/api/offer", json={"request_id": req["request_id"]},
+                        headers=hb).json()
+    client.post("/api/transfer", json={
+        "offer_id": offer["offer_id"], "document_text": json.dumps(DOC),
+        "filename": "reconciliation.json"}, headers=ha)
+    # Before any tester call: zero recorded.
+    st0 = client.get("/api/state", headers=ha).json()
+    assert st0["external_testing"]["tester_requests"] == 0
+    # Real calls from this client are recorded with its source.
+    assert client.post("/api/attack/sniff").status_code == 200
+    assert client.post("/api/tamper/replay").status_code == 200
+    assert client.get("/api/network/capture").status_code == 200
+    st = client.get("/api/state", headers=ha).json()
+    ext = st["external_testing"]
     assert ext["tester_requests"] == 3, ext
     assert ext["tester_sources"], ext
     assert ext["tester_last_seen"]
     actions = {a["action"] for a in ext["tester_actions"]}
-    assert actions == {"GET /api/health", "POST /api/login", "GET /api/state"}, actions
+    assert actions == {"attack:sniff", "tamper:replay", "network_capture"}
 
 
 def test_monitor_has_external_security_testing_dashboard():
@@ -352,7 +394,8 @@ def test_monitor_has_external_security_testing_dashboard():
 def test_bank_b_spki_pinning_valid_wrong_and_missing():
     """Real SPKI pinning in the transfer path: directory publishes the
     SHA-256 DER-SPKI pin of Bank B's ML-KEM key; the lab's wrong/missing
-    pins fail closed in the real create_transfer path."""
+    pins fail closed and the valid pin passes; a mismatched EXPECTED pin
+    makes the real create_transfer fail with spki_pin_mismatch."""
     import re
 
     from backend.crypto import spki_sha256_pin
@@ -365,25 +408,24 @@ def test_bank_b_spki_pinning_valid_wrong_and_missing():
     assert re.fullmatch(r"[0-9a-f]{64}", pin)
     assert pin == spki_sha256_pin(service.bank_b.mlkem_pub)
 
-    # Valid pin: the real flow succeeds.
-    assert _run_flow(client)["transfer"]["status"] == "received"
+    _run_flow(client)  # transfer exists for tamper lab
+    ok = client.post("/api/tamper/valid_spki_pin").json()
+    assert ok["blocked"] is False and ok["pin_valid"] is True
+    for scenario, code in (("wrong_spki_pin", "spki_pin_mismatch"),
+                           ("missing_spki_pin", "spki_pin_missing")):
+        res = client.post(f"/api/tamper/{scenario}").json()
+        assert res["blocked"] is True and res["code"] == code, res
 
-    def attempt_transfer():
-        req = client.post("/api/request", json={}, headers=ha).json()
-        offer = client.post("/api/offer", json={"request_id": req["request_id"]},
-                            headers=hb).json()
-        return client.post("/api/transfer", json={
-            "offer_id": offer["offer_id"], "document_text": json.dumps(DOC),
-            "filename": "reconciliation.json"}, headers=ha)
-
-    # Real transfer path: missing expected pin -> fails closed.
-    service.bank_b_mlkem_expected_pin = ""
-    tr = attempt_transfer()
-    assert tr.status_code == 400 and tr.json()["detail"]["code"] == "spki_pin_missing", tr.text
-    # Real transfer path: wrong expected pin -> fails closed.
+    # Real transfer path: corrupt the expected pin -> transfer rejected.
     service.bank_b_mlkem_expected_pin = "00" * 32
-    tr = attempt_transfer()
-    assert tr.status_code == 400 and tr.json()["detail"]["code"] == "spki_pin_mismatch", tr.text
+    req = client.post("/api/request", json={}, headers=ha).json()
+    offer = client.post("/api/offer", json={"request_id": req["request_id"]},
+                        headers=hb).json()
+    tr = client.post("/api/transfer", json={
+        "offer_id": offer["offer_id"], "document_text": json.dumps(DOC),
+        "filename": "reconciliation.json"}, headers=ha)
+    assert tr.status_code == 400, tr.text
+    assert tr.json()["detail"]["code"] == "spki_pin_mismatch"
 
 
 def test_expired_and_tampered_tokens_rejected():

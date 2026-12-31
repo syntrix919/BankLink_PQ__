@@ -44,10 +44,11 @@
 
 <script>
 function stored(role){ try{return localStorage.getItem('bl_token_'+role);}catch(e){return null;} }
+const LABELS={'bank-a':'sender','bank-b':'receiver','monitor':'judge screen'};
 ['bank-a','bank-b','monitor'].forEach(r=>{
   if(stored(r)){
     const t=document.getElementById('tag-'+r);
-    t.textContent='signed in ✓'; t.className='tag ok';
+    t.textContent=LABELS[r]+' · signed in ✓'; t.className='tag ok';
   }
 });
 </script>

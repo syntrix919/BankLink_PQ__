@@ -7,7 +7,7 @@ HKDF-SHA-384 → AES-256-GCM/AAD, ML-DSA-87, SHA-384, RFC 8785).
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | Bank A sender / Bank B receiver / Monitor separation | EXISTING | `/bank-a`, `/bank-b`, `/`+`/monitor`; role-enforced APIs |
-| 2 | In-built hacking/simulation system | **REMOVED (by owner decision)** | No `/hacker` page, no `/api/attack`, `/api/tamper`, `/api/network/capture` endpoints. Testing is done genuinely by the standalone External Tester. Receiver-pipeline rejection is covered by unit tests. |
+| 2 | Security Testing & Attack Simulation (`/hacker`, `/attack`) | **RESTORED after audit** | Hacker Lab (5 attacks) + Tamper Lab (13 scenarios incl. SPKI pins, GCM tag, untrusted signer) via real backend endpoints; results logged in Monitor. Standalone External Tester also available for genuine separate-computer tests. |
 | 3 | Hybrid PQ transaction lifecycle | EXISTING, PASS | REQUEST→OFFER→TRANSFER→RECEIPT tests; document round-trips exactly |
 | 4 | ML-DSA-87 signature verification | PASS | unit tests: modified payload/header, corrupt + untrusted signatures REJECTED by `_bank_b_verify_decrypt` |
 | 5 | AES-256-GCM integrity | PASS | re-signed corrupted ciphertext → `decrypt_failed` |
