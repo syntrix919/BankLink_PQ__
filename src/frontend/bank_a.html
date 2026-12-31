@@ -4,67 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bank A — BankLink-PQ Sender</title>
+<link rel="stylesheet" href="/assets/app.css">
 <style>
-  :root{--bg:#070d1a;--panel:#0e1626;--panel2:#0a1220;--border:#1d2b45;--border2:#26395e;--text:#e8eef8;--muted:#93a7c4;--faint:#5f7495;--blue:#3b82f6;--blue-d:#2563eb;--green:#22c55e;--green-d:#16a34a;--red:#ef4444}
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1100px 500px at 50% -10%,#12264a 0%,transparent 60%),var(--bg);color:var(--text);min-height:100vh}
-  button{font-family:inherit}
-  button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-  header.topbar{background:linear-gradient(180deg,#0d1d38,#0a1528);border-bottom:1px solid var(--border);padding:15px 24px;position:sticky;top:0;z-index:20}
-  .topbar-in{max-width:900px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .brand{display:flex;align-items:center;gap:14px}
-  .logo{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 6px 18px rgba(37,99,235,.45)}
-  .brand h1{font-size:20px;line-height:1.15}
-  .brand p{color:var(--muted);font-size:12.5px;margin-top:2px}
-  .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:999px;background:#16263f;color:#b9cbe4;border:1px solid var(--border2);white-space:nowrap}
-  .pill.live{background:#082f4d;color:#7dd3fc;border-color:#075985}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
-  .dot.off{background:var(--red);box-shadow:0 0 8px var(--red)}
-  .wrap{max-width:900px;margin:0 auto;padding:24px 18px 48px}
-  .card{background:linear-gradient(180deg,#101b30,#0d1626);border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
-  .card-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:6px}
-  .card-head .icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:19px;background:#16294a;border:1px solid var(--border2)}
-  .card-head h2{font-size:18px;line-height:1.3}
-  .card-head p{color:var(--muted);font-size:12.5px;margin-top:3px;line-height:1.5}
-  .card h3{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:22px 0 8px}
-  .hint{color:var(--muted);font-size:12.5px;line-height:1.6}
-  label{display:block;font-size:11px;font-weight:800;color:var(--faint);margin:16px 0 6px;text-transform:uppercase;letter-spacing:.07em}
-  input[type=text],input[type=password],textarea{width:100%;background:var(--panel2);border:1px solid var(--border2);color:var(--text);border-radius:10px;padding:11px 12px;font-size:13.5px;transition:border-color .15s}
-  input:focus,textarea:focus{border-color:var(--blue)}
-  textarea{min-height:180px;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.55;font-size:12.5px}
-  button.btn{background:linear-gradient(180deg,#2f6fed,#2563eb);color:#fff;border:1px solid #3b82f6;padding:11px 18px;border-radius:10px;font-weight:700;cursor:pointer;font-size:14px;margin-top:14px;box-shadow:0 4px 14px rgba(37,99,235,.3);transition:all .15s}
-  button.btn:hover:not(:disabled){filter:brightness(1.12)}
-  button.btn:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
-  button.btn.green{background:linear-gradient(180deg,#1db954,#16a34a);border-color:#22c55e;box-shadow:0 4px 14px rgba(34,197,94,.25)}
-  button.btn.grey{background:#1e2c47;border-color:var(--border2);box-shadow:none;color:#c7d6ee}
-  button.btn.small{padding:7px 12px;font-size:12.5px;margin-top:0}
-  .rowbtns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-  .filebox{border:1.5px dashed var(--border2);border-radius:12px;padding:14px;margin-top:12px;font-size:13px;color:var(--muted);background:#0a1322}
-  .filebox input[type=file]{margin-top:8px;color:var(--text);font-size:13px;max-width:100%}
-  .result{margin-bottom:18px;border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.65;display:none}
-  .result.ok{display:block;background:#052e16;border:1px solid #166534;color:#bbf7d0}
-  .result.err{display:block;background:#450a0a;border:1px solid #991b1b;color:#fecaca}
-  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#1e2c47;color:#b9cbe4;border:1px solid var(--border2)}
-  .tag.ok{background:#07301b;color:#7ee2a8;border-color:#166534}
-  .tag.wait{background:#3a2104;color:#fcd34d;border-color:#92600a}
-  .tag.bad{background:#3d0a0a;color:#fca5a5;border-color:#991b1b}
-  .rowline{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid #1c2c4a;border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#0c1626;font-size:12.5px}
-  .empty{border:1.5px dashed var(--border2);border-radius:12px;padding:22px;text-align:center;color:var(--faint);font-size:13px}
-  .login-overlay{position:fixed;inset:0;background:rgba(3,8,20,.96);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
-  .login-card{background:linear-gradient(180deg,#111d33,#0d1626);border:1px solid var(--border2);border-radius:20px;padding:34px 30px;width:100%;max-width:410px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
-  .login-logo{width:60px;height:60px;margin:0 auto;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:30px;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 10px 26px rgba(37,99,235,.45)}
-  .login-card h2{font-size:22px;margin:16px 0 4px;text-align:center}
-  .login-card .sub{color:var(--muted);font-size:13px;text-align:center;line-height:1.5}
-  .login-brand{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);text-align:center;font-weight:800}
-  footer{max-width:900px;margin:0 auto;text-align:center;color:var(--faint);font-size:12px;padding:8px 16px 30px}
+  .filebox{border:1.5px dashed var(--input-border);border-radius:10px;padding:16px;background:#FAFBFC}
+  .filebox p{margin:0 0 10px}
+  .filebox input[type=file]{font-size:13.5px}
+  .rowbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 </style>
 </head>
 <body>
+<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/">All dashboards</a><a href="/monitor">Monitor</a><a href="/bank-a" class="active">Bank A — Sender</a><a href="/bank-b">Bank B — Receiver</a><a href="/hacker">Security Testing</a><a href="/hacker#hackerLab">Hacker Lab</a><a href="/hacker#tamperLab">Tamper Lab</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
+
 
 <div id="loginOverlay" class="login-overlay" style="display:none">
   <div class="login-card">
     <div class="login-brand">BankLink-PQ · Secure Console</div>
-    <div class="login-logo" style="margin-top:14px">🏦</div>
+    <div class="login-logo" style="margin-top:14px">BL</div>
     <h2>Bank A Login</h2>
     <p class="sub">Sign in as bank-a to continue</p>
     <p class="hint" style="margin-top:14px;text-align:center">This website is locked to <b>Bank A</b> — PIN only, sign in with the username below and your PIN. <a href="/login" style="color:#7dd3fc">One login page for all dashboards →</a></p>
@@ -73,7 +28,7 @@
     <label for="loginPin">PIN</label>
     <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
     <p id="loginError" style="color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px"></p>
-    <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">🔐 Sign in</button>
+    <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">Sign in</button>
     <p class="hint" style="margin-top:12px;text-align:center">You stay signed in on this laptop until you log out.</p>
   </div>
 </div>
@@ -81,7 +36,7 @@
 <header class="topbar">
   <div class="topbar-in">
     <div class="brand">
-      <div class="logo">🏦</div>
+      <div class="logo">BL</div>
       <div>
         <h1>Bank A</h1>
         <p>Sender — send reconciliation files to Bank B</p>
@@ -96,7 +51,7 @@
   <div class="result" id="mainResult"></div>
   <section class="card">
     <div class="card-head">
-      <div class="icon">📤</div>
+      
       <div>
         <h2>Send a file to Bank B</h2>
         <p>Your file is signed and encrypted before it leaves this page.</p>
@@ -104,10 +59,10 @@
     </div>
     <label for="purpose">Purpose</label>
     <input type="text" id="purpose" value="reconciliation-exchange">
-    <label for="doc">📋 Paste your file content here (Ctrl+V) — reconciliation JSON</label>
+    <label for="doc">Paste your file content here (Ctrl+V) — reconciliation JSON</label>
     <textarea id="doc" spellcheck="false"></textarea>
     <div class="filebox">
-      📎 …or upload a .json file
+      …or upload a .json file
       <input type="file" id="fileInput" accept=".json,application/json,text/plain">
       <div id="fileName" style="margin-top:6px"></div>
     </div>
@@ -165,7 +120,7 @@ async function doLogin(){
     if(!res.ok) throw new Error((data.detail&&data.detail.message)||'Login failed');
     _store('bl_token_'+ROLE, data.token);
     document.getElementById('loginOverlay').style.display='none';
-    showResult('ok','🔐 Signed in as <b>Bank A (bank-a)</b> — sender.');
+    showResult('ok','Signed in as <b>Bank A (bank-a)</b> — sender.');
     await refresh();
   }catch(e){ err.textContent='❌ '+e.message; }
 }
@@ -180,7 +135,7 @@ applyLoginGate();
 document.getElementById('fileInput').addEventListener('change', async (e)=>{
   const f=e.target.files[0]; if(!f) return;
   currentFilename=f.name;
-  document.getElementById('fileName').textContent='📎 '+f.name+' ('+f.size+' bytes)';
+  document.getElementById('fileName').textContent=''+f.name+' ('+f.size+' bytes)';
   document.getElementById('doc').value=await f.text();
   showResult('ok','File loaded: <b>'+escapeHtml(f.name)+'</b> — now send the request.');
 });

@@ -46,7 +46,7 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from .crypto import probe_profile
 from .service import BankLinkService, ProtocolError
@@ -236,6 +236,15 @@ def _page(filename: str) -> str:
         return (_FRONTEND_DIR / filename).read_text(encoding="utf-8")
     except FileNotFoundError:  # pragma: no cover
         return "<h1>BankLink-PQ</h1><p>Page missing.</p>"
+
+
+@app.get("/assets/app.css")
+def app_css() -> Response:
+    try:
+        css = (_FRONTEND_DIR / "assets" / "app.css").read_text(encoding="utf-8")
+    except FileNotFoundError:  # pragma: no cover
+        css = ""
+    return Response(content=css, media_type="text/css")
 
 
 @app.get("/", response_class=HTMLResponse)

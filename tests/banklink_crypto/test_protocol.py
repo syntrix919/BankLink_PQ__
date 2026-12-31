@@ -569,3 +569,26 @@ def test_chooser_page_no_login_form_dashboards_link_back():
         page = client.get(path).text
         assert 'href="/login"' in page, path
         assert 'id="loginUser"' in page and 'id="loginPin"' in page, path
+
+
+def test_design_system_shared_css_and_sidebar():
+    """Redesign contract: one shared stylesheet (banking palette, no
+    decorative gradients), linked by every page, with a sidebar whose
+    entries follow the real routes and mark the current page."""
+    client = TestClient(app)
+    css = client.get("/assets/app.css")
+    assert css.status_code == 200
+    body = css.text
+    for token in ("#F3F5F7", "#193B52", "#315F78", "#287A55", "#B54747",
+                  "#DCE2E7", "prefers-reduced-motion"):
+        assert token in body, token
+    assert "linear-gradient" not in body and "radial-gradient" not in body
+    for path in ("/", "/bank-a", "/bank-b", "/monitor", "/hacker"):
+        page = client.get(path).text
+        assert 'href="/assets/app.css"' in page, path
+        assert "linear-gradient" not in page and "radial-gradient" not in page, path
+        for link in ('href="/monitor"', 'href="/bank-a"', 'href="/bank-b"',
+                     'href="/hacker"', 'href="/hacker#hackerLab"',
+                     'href="/hacker#tamperLab"'):
+            assert link in page, (path, link)
+        assert 'class="active"' in page, path

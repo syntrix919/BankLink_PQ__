@@ -4,54 +4,27 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Security Testing &amp; Attack Simulation — BankLink-PQ</title>
+<link rel="stylesheet" href="/assets/app.css">
 <style>
-  :root{--bg:#050806;--panel:#0a100b;--panel2:#060a07;--border:#1d3320;--border2:#2a4a2f;--text:#d9f2dd;--muted:#7fa586;--faint:#4c6b53;--green:#22c55e;--red:#ef4444;--purple:#a855f7;--amber:#f59e0b}
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:radial-gradient(900px 450px at 50% -10%,#0d2412 0%,transparent 60%),var(--bg);color:var(--text);min-height:100vh}
-  button{font-family:inherit}
-  button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
-  header.topbar{background:#081009;border-bottom:1px solid var(--border);padding:15px 24px;position:sticky;top:0;z-index:20}
-  .topbar-in{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .logo{width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px;background:#2a1440;border:1px solid #4c2a72}
-  .brand h1{font-size:19px;color:#e9d5ff}
-  .brand p{color:var(--muted);font-size:12px;margin-top:2px}
-  .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:999px;background:#122417;color:#9fd8a8;border:1px solid var(--border2)}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
-  .wrap{max-width:1100px;margin:0 auto;padding:24px 18px 48px}
-  .card{background:linear-gradient(180deg,#0b120c,#080d09);border:1px solid var(--border);border-radius:14px;padding:22px;margin-bottom:18px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-  .card-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:6px}
-  .card-head .icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:19px;background:#122417;border:1px solid var(--border2)}
-  .card-head h2{font-size:17px}
-  .card-head p{color:var(--muted);font-size:12.5px;margin-top:3px;line-height:1.5;font-family:system-ui,sans-serif}
-  .hint{color:var(--muted);font-size:12.5px;line-height:1.6;font-family:system-ui,sans-serif}
-  .card h3{font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:20px 0 8px}
-  button.btn{background:linear-gradient(180deg,#b04df0,#9333ea);color:#fff;border:1px solid #a855f7;padding:11px 18px;border-radius:10px;font-weight:700;cursor:pointer;font-size:13.5px;transition:all .15s;font-family:system-ui,sans-serif}
-  button.btn:hover{filter:brightness(1.15)}
-  button.btn.small{padding:8px 14px;font-size:12.5px;margin-top:0}
-  .attack-row{display:flex;gap:14px;align-items:center;background:#0a120b;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-top:10px;font-family:system-ui,sans-serif}
-  .attack-row b{font-size:13.5px}
-  .attack-row span{display:block;color:var(--muted);font-size:12px;margin-top:2px}
-  .attack-row button.btn{flex:0 0 auto;min-width:118px}
-  .terminal-head{display:flex;align-items:center;gap:7px;background:#0d1710;border:1px solid var(--border);border-bottom:none;border-radius:12px 12px 0 0;padding:10px 14px;font-size:12px;color:var(--muted);margin-top:18px}
-  .terminal-head i{width:10px;height:10px;border-radius:50%;display:inline-block}
-  pre.terminal{background:#030503;border:1px solid var(--border);border-radius:0 0 12px 12px;padding:14px;font-size:12px;line-height:1.6;overflow:auto;max-height:380px;white-space:pre-wrap;word-break:break-word;color:#9fd8a8}
-  code{background:#0a140b;border:1px solid var(--border);padding:2px 6px;border-radius:6px;font-size:11px;word-break:break-all}
-  .result{margin-top:14px;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.65;display:none;font-family:system-ui,sans-serif}
-  .result.ok{display:block;background:#0b2e16;border:1px solid #166534;color:#bbf7d0}
-  .result.err{display:block;background:#450a0a;border:1px solid #991b1b;color:#fecaca}
-  .cap-row{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#081008;font-size:12px}
-  .cap-row.new{border-color:#9333ea;box-shadow:0 0 0 1px #9333ea,0 0 16px rgba(147,51,234,.25)}
-  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#122417;color:#9fd8a8;border:1px solid var(--border2)}
-  .tag.new{background:#2a1440;color:#d8b4fe;border-color:#7e22ce}
-  .empty{border:1.5px dashed var(--border2);border-radius:12px;padding:22px;text-align:center;color:var(--faint);font-size:13px;font-family:system-ui,sans-serif}
-  footer{max-width:1100px;margin:0 auto;text-align:center;color:var(--faint);font-size:12px;padding:8px 16px 30px;font-family:system-ui,sans-serif}
+  .attack-row{display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--muted-bg)}
+  .attack-row .btn{flex:none;width:150px;background:#fff;color:var(--brand);border-color:var(--brand2)}
+  .attack-row .btn:hover{background:var(--muted-bg)}
+  .attack-row b{display:block;font-size:13.5px}
+  .attack-row span{color:var(--secondary);font-size:12.5px}
+  .cap-row{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border:1px solid var(--border);border-radius:8px;background:#FAFBFC;padding:11px 14px;margin-bottom:8px;font-size:13px}
+  .cap-row.new{border-color:var(--warning-border);background:var(--warning-bg)}
+  .terminal-head{background:#18232D;color:#9FB6C9;border-radius:9px 9px 0 0;border:1px solid #18232D;border-bottom:none;padding:8px 14px;font-size:12px;font-family:var(--mono);margin-top:16px}
+  .terminal-head i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+  pre.terminal{background:#18232D;border:1px solid #18232D;border-radius:0 0 9px 9px;padding:16px;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:#DCE5EE;max-height:360px;overflow:auto;margin:0}
 </style>
 </head>
 <body>
+<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/">All dashboards</a><a href="/monitor">Monitor</a><a href="/bank-a">Bank A — Sender</a><a href="/bank-b">Bank B — Receiver</a><a href="/hacker" class="active">Security Testing</a><a href="/hacker#hackerLab">Hacker Lab</a><a href="/hacker#tamperLab">Tamper Lab</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
+
 
 <header class="topbar">
   <div class="topbar-in">
-    <div class="logo">🥷</div>
+    <div class="logo">BL</div>
     <div class="brand">
       <h1>Security Testing &amp; Attack Simulation</h1>
       <p>Network Attacker Tool — external to the bank system, no account, no login. It only sees traffic on the network.</p>
@@ -63,7 +36,7 @@
 <div class="wrap">
   <section class="card">
     <div class="card-head">
-      <div class="icon">📡</div>
+      
       <div>
         <h2>Live network capture</h2>
         <p>Transfers detected automatically as they cross the network. Nothing to log into — this tool is outside the bank system.</p>
@@ -72,9 +45,9 @@
     <div id="captureFeed" style="margin-top:12px"><div class="empty">No transfers on the network yet — wait for Bank A to send, they will appear here.</div></div>
   </section>
 
-  <section class="card" style="border-color:#3b2055">
+  <section class="card" id="hackerLab" style="border-color:#3b2055">
     <div class="card-head">
-      <div class="icon" style="background:#2a1440;border-color:#4c2a72">⚔️</div>
+      
       <div>
         <h2>Attack the captured transfer</h2>
         <p>Each attack targets the latest captured transfer. Watch the Security Monitor catch every attempt.</p>
@@ -93,9 +66,9 @@
     <div class="result" id="attackResult"></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="tamperLab">
     <div class="card-head">
-      <div class="icon">🧪</div>
+      
       <div>
         <h2>Tamper Lab — transaction rejection tests</h2>
         <p>Controlled tampering of the latest captured transfer, presented to Bank B's real receiver pipeline (signature → expiry → decryption → hash → canonical JSON).</p>
@@ -166,9 +139,9 @@ async function tamper(scenario){
   try{
     const res=await api('/api/tamper/'+scenario,{method:'POST'});
     const blocked=res.blocked;
-    if(res.pin_valid){ el.className='result ok'; el.innerHTML='🔑 <b>PIN VALID ✓</b> — '+escapeHtml(res.scenario||scenario)+'<br>'+escapeHtml(res.detail||''); return; }
+    if(res.pin_valid){ el.className='result ok'; el.innerHTML='<b>PIN VALID ✓</b> — '+escapeHtml(res.scenario||scenario)+'<br>'+escapeHtml(res.detail||''); return; }
     el.className='result '+(blocked?'ok':'err');
-    el.innerHTML=(blocked?'🛡️ <b>REJECTED</b> — ':'❌ <b>NOT BLOCKED</b> — ')+escapeHtml(res.scenario||scenario)+'<br>'+escapeHtml(res.detail||'')+((res.component)?'<br><span style="opacity:.8">Verification component: '+escapeHtml(res.component)+'</span>':'')+'<br><span style="opacity:.8">Watch the Security Monitor event feed for the matching TAMPER LAB entry.</span>';
+    el.innerHTML=(blocked?'<b>REJECTED</b> — ':'❌ <b>NOT BLOCKED</b> — ')+escapeHtml(res.scenario||scenario)+'<br>'+escapeHtml(res.detail||'')+((res.component)?'<br><span style="opacity:.8">Verification component: '+escapeHtml(res.component)+'</span>':'')+'<br><span style="opacity:.8">Watch the Security Monitor event feed for the matching TAMPER LAB entry.</span>';
   }catch(e){ el.className='result err'; el.innerHTML='❌ '+escapeHtml(errText(e))+'<br><span style="opacity:.8">Hint: run a successful transfer first — the Tamper Lab needs a captured transfer to tamper with.</span>'; }
 }
 async function attack(scenario){
@@ -181,7 +154,7 @@ async function attack(scenario){
     let html='<b>'+escapeHtml(res.title||scenario)+'</b><br>'+escapeHtml(res.detail||'');
     if(res.attempts){
       html+='<br><br>'+res.attempts.map(a=>
-        (a.success?'❌ UNEXPECTED SUCCESS':'🛡 FAILED')+' — <b>'+escapeHtml(a.method)+'</b><br>'+escapeHtml(a.detail)
+        (a.success?'❌ UNEXPECTED SUCCESS':'FAILED')+' — <b>'+escapeHtml(a.method)+'</b><br>'+escapeHtml(a.detail)
       ).join('<br>');
     }
     if(res.stages){
