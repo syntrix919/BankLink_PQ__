@@ -222,6 +222,10 @@ async def security_middleware(request: Request, call_next):
     )
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    if (request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto", "") == "https"):
+        # HSTS is only honoured/sent over HTTPS (local HTTP dev unaffected).
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 
@@ -243,6 +247,23 @@ def _page(filename: str) -> str:
         return "<h1>BankLink-PQ</h1><p>Page missing.</p>"
 
 
+@app.get("/robots.txt")
+def robots_txt(request: Request) -> Response:
+    base = str(request.base_url).rstrip("/")
+    return Response(media_type="text/plain", content=(
+        "User-agent: *\nAllow: /\nDisallow: /api/\n"
+        f"Sitemap: {base}/sitemap.xml\n"))
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml(request: Request) -> Response:
+    base = str(request.base_url).rstrip("/")
+    return Response(media_type="application/xml", content=(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"<url><loc>{base}/</loc></url></urlset>\n"))
+
+
 @app.get("/.well-known/security.txt")
 def security_txt() -> Response:
     """RFC 9116 security contact file — a legitimate-operator signal."""
@@ -260,7 +281,9 @@ def app_css() -> Response:
         css = (_FRONTEND_DIR / "assets" / "app.css").read_text(encoding="utf-8")
     except FileNotFoundError:  # pragma: no cover
         css = ""
-    return Response(content=css, media_type="text/css")
+    resp = Response(content=css, media_type="text/css")
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
 
 
 @app.get("/", response_class=HTMLResponse)
