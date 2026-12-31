@@ -15,8 +15,8 @@ external network can assess it. Nothing here targets any third-party system.
 | Container/image config in repo | None before this change; see `staging/` (added for staging) |
 | Authentication | Server-side role PINs (bank-a/bank-b/monitor) → stateless HMAC tokens, 12 h, logout denylist; 5 failed logins/IP/min → 429 + Monitor security event |
 | Authorization | Per-endpoint role matrix in `src/backend/main.py` (`_require`) |
-| Public tester endpoints | `/api/network/capture`, `/api/attack/*`, `/api/tamper/*` — unauthenticated by design (external-attacker simulation), rate-limited; every hit is now recorded with source IP (`external_testing` in `/api/state`) |
-| Logging | In-memory event feed + attack log shown on Monitor; **not persisted** across restart |
+| External tester recording | The standalone tester marks genuine requests with `X-BankLink-Tester: 1`; the server records source IP + operation (`external_testing` in `/api/state`). There are no in-built attack/tamper endpoints and no `/hacker` page. |
+| Logging | Persistent JSONL audit log (`BANKLINK_AUDIT_LOG_PATH`, staging `./logs/audit.jsonl`) + in-memory Monitor feed |
 
 What prevents genuine external testing today: no team-controlled Internet-facing
 host, domain, or TLS certificate is provisioned; the app does not enforce HTTPS
@@ -61,7 +61,7 @@ Execute only against the staging URL, from the tester's separate network:
 | Authorization (WSTG-ATHZ) | bank-b→request, monitor→offer, no-token calls | 403 / 401 per role matrix |
 | Session management (WSTG-SESS) | Reuse after logout, tampered token | Denylist 401; HMAC mismatch 401 |
 | Input validation (WSTG-INPV) | Oversized body, malformed JSON, bad filenames | 413 / generic errors, sanitization |
-| Transaction integrity & crypto (WSTG-CRYP) | Tamper suite: modified payload/header, bad ML-DSA-87 sig, corrupted ciphertext, replay/duplicate | REJECTED at signature/expiry/AES-GCM/replay checks (Part-2 results) |
+| Transaction integrity & crypto (WSTG-CRYP) | Duplicate-offer reuse, invalid inputs, SPKI pin publication/mismatch (unit-level receiver-pipeline tests) | REJECTED at signature/expiry/AES-GCM/replay/SPKI checks |
 | TLS (WSTG-CRYP config) | `openssl s_client`, testssl-style checks on staging | TLS 1.3 only, valid chain for staging host, HSTS, HTTP→HTTPS redirect |
 | Server config (WSTG-CONF) | Headers, error leakage, version banners | nosniff/DENY/no-referrer, generic 500s, `server_tokens off` |
 | Logging/monitoring | Every attempt above | Visible in Monitor “External Security Testing” section with source IP, timestamp, category, result |
@@ -82,9 +82,9 @@ python3 external_tester/banklink_tester.py \
 The tester refuses to run without `--confirm-authorization` and an explicit
 host allowlist, requires HTTPS (loopback HTTP only with
 `--allow-insecure-local` for demos), verifies the TLS server identity, and
-runs 23 controlled checks (auth, authorization, sessions, oversized/invalid
+runs controlled checks (auth, authorization, sessions, oversized/invalid
 input, SPKI pin publication, a legitimate synthetic transfer, duplicate
-offer reuse, replay + tamper scenarios). Every request is recorded
+offer reuse). Every request is recorded
 server-side with the tester's real source IP and appears in the Monitor
 "External Security Testing" section. Local loopback rehearsal:
 `--target http://127.0.0.1:8767 --allow-host 127.0.0.1 --allow-insecure-local`.
@@ -94,14 +94,12 @@ server-side with the tester's real source IP and appears in the Monitor
 1. Bank A sends a legitimate request (`/bank-a`, PIN login).
 2. Bank B verifies + issues the offer (`/bank-b`).
 3. Bank A sends the encrypted file; receipt returns.
-4. Monitor (`/`) shows the transfer + “Hacker caught” machinery armed.
-5. **SIMULATION (labelled as such):** in-app Hacker Lab / Tamper Lab attacks
-   are blocked and logged.
-6. **EXTERNAL (labelled as such):** the authorized tester, from a separate
+4. Monitor (`/`) shows the transfer streaming in live.
+5. **EXTERNAL:** the authorized tester, from a separate
    network, runs the §4 programme against the staging URL; the Monitor
    “External Security Testing” section records each request with its real
    source IP, category, and result.
-7. Final report section (E) is read out: PASS rows cite recorded evidence;
+6. Final report section (F) is read out: PASS rows cite recorded evidence;
    OPEN rows (SPKI pinning, TLS enforcement by app, single-process custody)
    are shown honestly as unresolved.
 

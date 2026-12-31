@@ -61,7 +61,10 @@ class Client:
             self.ctx.verify_mode = ssl.CERT_NONE
 
     def request(self, method: str, path: str, body=None, headers=None, raw=None):
-        hdrs = dict(headers or {})
+        # Mark every request as genuine External Tester traffic so the
+        # server records it (with this host's real source IP) in the
+        # Monitor "External Security Testing" section.
+        hdrs = {"X-BankLink-Tester": "1", **(headers or {})}
         data = raw
         if body is not None:
             data = json.dumps(body).encode()
@@ -169,10 +172,10 @@ def main() -> int:
            code, code == 200 and data.get("exact_profile_ready") is True,
            f"profile={data.get('profile')}")
 
-    # 3 · Capture endpoint — this very request must be recorded server-side
-    code, data = c.request("GET", "/api/network/capture")
-    record("capture_feed_reachable", "200 (recorded as tester activity server-side)",
-           f"count={data.get('count')}", code, code == 200)
+    # 3 · Tester marking — the requests above/below carry X-BankLink-Tester
+    # and are recorded server-side with this host's real source IP.
+    record("tester_requests_marked", "server records X-BankLink-Tester requests",
+           "header sent on every request by this tester", None, None)
 
     # 4 · Authentication controls
     code, _ = c.request("GET", "/api/state")
@@ -224,7 +227,7 @@ def main() -> int:
     else:
         record("bank_b_spki_pin_published", "pin present", "bank-a login failed (staging PIN?)", None, None)
 
-    # 8 · Synthetic legitimate flow + replay/duplicate/tamper checks
+    # 8 · Synthetic legitimate flow + duplicate-offer (replay) check
     if not args.skip_flow and tok_a and tok_b:
         ha, hb = {"X-Session-Token": tok_a}, {"X-Session-Token": tok_b}
         code, req = c.request("POST", "/api/request",
@@ -250,20 +253,6 @@ def main() -> int:
             record("duplicate_transaction_offer_reuse", "400 offer_used",
                    str((dup.get("detail") or {}).get("code")), code4,
                    code4 == 400 and (dup.get("detail") or {}).get("code") == "offer_used")
-            for scenario, name, exp in [
-                ("replay", "replayed_transaction", True),
-                ("wrong_spki_pin", "incorrect_bank_b_spki_pin", True),
-                ("missing_spki_pin", "missing_bank_b_spki_pin", True),
-                ("valid_spki_pin", "valid_bank_b_spki_pin", False),
-                ("flip_ciphertext", "modified_transaction_payload", True),
-                ("corrupt_signature", "invalid_ml_dsa_signature", True),
-                ("auth_tag_failure", "corrupted_encrypted_payload_gcm", True),
-            ]:
-                scode, sdata = c.request("POST", f"/api/tamper/{scenario}")
-                record(name, "REJECTED" if exp else "pin accepted",
-                       str(sdata.get("detail"))[:120], scode,
-                       scode == 200 and sdata.get("blocked") is exp,
-                       f"component={sdata.get('component')}")
     else:
         record("legitimate_transaction_flow", "200 received + receipt",
                "skipped (--skip-flow or login failed)", None, None)

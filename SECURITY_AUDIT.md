@@ -7,9 +7,9 @@ HKDF-SHA-384 → AES-256-GCM/AAD, ML-DSA-87, SHA-384, RFC 8785).
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | Bank A sender / Bank B receiver / Monitor separation | EXISTING | `/bank-a`, `/bank-b`, `/`+`/monitor`; role-enforced APIs |
-| 2 | Security Testing Dashboard `/hacker`+`/attack` | EXISTING, expanded | Hacker Lab (5) + Tamper Lab (13 scenarios incl. SPKI pins, GCM tag, untrusted signer) |
+| 2 | In-built hacking/simulation system | **REMOVED (by owner decision)** | No `/hacker` page, no `/api/attack`, `/api/tamper`, `/api/network/capture` endpoints. Testing is done genuinely by the standalone External Tester. Receiver-pipeline rejection is covered by unit tests. |
 | 3 | Hybrid PQ transaction lifecycle | EXISTING, PASS | REQUEST→OFFER→TRANSFER→RECEIPT tests; document round-trips exactly |
-| 4 | ML-DSA-87 signature verification | PASS | corrupt/untrusted-signer tamper scenarios REJECTED |
+| 4 | ML-DSA-87 signature verification | PASS | unit tests: modified payload/header, corrupt + untrusted signatures REJECTED by `_bank_b_verify_decrypt` |
 | 5 | AES-256-GCM integrity | PASS | re-signed corrupted ciphertext → `decrypt_failed` |
 | 6 | Replay / duplicate protection | PASS | burned transfer_id + one-use offers (`offer_used`) |
 | 7 | Bank B SPKI pinning | **WAS MISSING → IMPLEMENTED** | SHA-256(DER SPKI) pin of Bank B ML-KEM key verified in `create_transfer` before encryption; wrong/missing pin fail closed; valid pin passes |
@@ -18,8 +18,8 @@ HKDF-SHA-384 → AES-256-GCM/AAD, ML-DSA-87, SHA-384, RFC 8785).
 | 10 | Dev credentials / fallback secret | **HARDENED** | `BANKLINK_ENV=staging\|production` refuses startup without env token secret + PINs; dev fallback prints warning |
 | 11 | HTTPS/TLS enforcement | **STAGING: PASS / app-only: PARTIAL** | nginx TLS 1.3-only + redirect + HSTS; app alone still deployment-dependent (honest label) |
 | 12 | Persistent audit logs | **WAS MISSING → IMPLEMENTED** | `BANKLINK_AUDIT_LOG_PATH` JSONL (id/ts/source/category/operation/auth result/decision/reason/tx id), no secrets; staging compose mounts `./logs` |
-| 13 | External tester activity recording | EXISTING→expanded | capture/attack/tamper hits recorded with source IP in `/api/state` |
-| 14 | External Security Tester tool | **NEW** | `external_tester/banklink_tester.py`: allowlist + authorization gate, TLS identity, 23 checks; local rehearsal 22 PASS/0 FAIL/1 NOT TESTED (TLS on loopback HTTP) |
+| 13 | External tester activity recording | PASS | requests marked `X-BankLink-Tester: 1` recorded with source IP + operation in `/api/state` (unmarked traffic never labelled tester) |
+| 14 | External Security Tester tool | PASS | `external_tester/banklink_tester.py`: allowlist + authorization gate, TLS identity, auth/authz/session/input/SPKI/flow/duplicate checks (no tamper-lab calls) |
 | 15 | Docker/Nginx staging | EXISTING→hardened | compose: strict env, audit volume, app port unpublished, TLS 1.3-only nginx |
 | 16 | Defence dashboard (Monitor) | EXISTING→expanded | A–F sections from real records only; SPKI row now implemented+retest-at-staging |
 | 17 | Failed tests | None outstanding | 40/40 pytest pass after fixes |

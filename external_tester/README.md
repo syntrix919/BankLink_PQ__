@@ -15,11 +15,10 @@ Safety gates: explicit `--confirm-authorization`, hostname allowlist
 HTTP only with `--allow-insecure-local`). No destructive tests, no
 denial-of-service, no credential theft, no third-party targets.
 
-It verifies TLS server identity, health/probe, capture recording, missing/
-invalid/tampered-session authentication, role authorization (403s), oversized
-(413) and malformed input, Bank B SPKI pin publication, a legitimate synthetic
-transfer, duplicate-offer reuse, replay, and tamper scenarios (modified
-payload, bad signature, AES-GCM tag failure, wrong/missing/valid SPKI pin).
+It verifies TLS server identity, health/probe, missing/invalid/
+tampered-session authentication, role authorization (403s), oversized (413)
+and malformed input, Bank B SPKI pin publication, a legitimate synthetic
+transfer, and duplicate-offer reuse (replay protection).
 Results are labelled by their real origin (external tester requests are
 recorded server-side with source IP in the Monitor dashboard) and written to
 the JSON report. See `../STAGING.md`.
