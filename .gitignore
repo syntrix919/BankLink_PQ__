@@ -29,3 +29,8 @@ certs/**/*.key.pem
 *.key.pem
 # BankLink development ML-DSA private keys
 keys/*private*.bin
+# Staging secrets/certs (never commit)
+staging/.env.staging
+staging/certs/*.pem
+
+staging/logs/*.jsonl

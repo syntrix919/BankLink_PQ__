@@ -63,8 +63,7 @@
     <div class="login-logo" style="margin-top:14px">🏛️</div>
     <h2>Bank B Login</h2>
     <p class="sub">Sign in as bank-b to continue</p>
-    <label for="loginId">Role</label>
-    <input type="text" id="loginId" value="bank-b" readonly>
+    <p class="hint" style="margin-top:14px;text-align:center">This website is locked to <b>Bank B</b> — PIN only, no role to type here.</p>
     <label for="loginPin">PIN</label>
     <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
     <p class="hint" style="margin-top:8px">Demo PIN: 2222</p>
@@ -181,7 +180,7 @@ function render(state){
     inbox.innerHTML='<div class="empty">No requests yet — they appear here live from Bank A.</div>';
   } else {
     inbox.innerHTML=reqs.slice().reverse().map(r=>{
-      const used=offs.some(o=>o.request_id===r.request_id);
+      const used=offs.some(o=>o.request_id===r.request_id&&o.status!=='expired');
       return '<div class="inbox-card">'
         +'<b>'+escapeHtml(r.request_id)+'</b> <span style="color:#93a7c4">· '+escapeHtml(r.filename)+' · '+escapeHtml(r.purpose)+'</span><br>'
         +'<code>ML-DSA-87 sig: '+escapeHtml(r.signature_b64_prefix||'')+'</code><br>'
@@ -192,6 +191,8 @@ function render(state){
   const latestTx=txs[0];
   if(latestTx && latestTx.received_document){
     document.getElementById('receivedDoc').textContent=JSON.stringify(latestTx.received_document,null,2);
+  } else {
+    document.getElementById('receivedDoc').textContent='// Nothing received yet';
   }
   const rcpts=txs.filter(t=>t.receipt_id);
   document.getElementById('myReceiptsB').innerHTML=rcpts.length?rcpts.map(t=>
