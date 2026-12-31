@@ -60,10 +60,25 @@ _FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 # --------------------------------------------------------------------------
 # Authentication (demo-grade, server-side)
 # --------------------------------------------------------------------------
+# Environment classification. In staging/production the demo defaults below
+# are REFUSED: token secret and every PIN must come from the environment.
+BANKLINK_ENV = os.environ.get("BANKLINK_ENV", "development").strip().lower()
+_STRICT_ENV = BANKLINK_ENV in ("staging", "production")
+
+
+def _required_env(name: str) -> str:
+    value = os.environ.get(name, "")
+    if _STRICT_ENV and not value:
+        raise RuntimeError(
+            f"{name} must be set when BANKLINK_ENV={BANKLINK_ENV} "
+            "(no development credential fallbacks in staging/production)")
+    return value
+
+
 ROLE_PINS = {
-    "bank-a": os.environ.get("BANKLINK_BANK_A_PIN", "1111"),
-    "bank-b": os.environ.get("BANKLINK_BANK_B_PIN", "2222"),
-    "monitor": os.environ.get("BANKLINK_MONITOR_PIN", "7777"),
+    "bank-a": _required_env("BANKLINK_BANK_A_PIN") or "1111",
+    "bank-b": _required_env("BANKLINK_BANK_B_PIN") or "2222",
+    "monitor": _required_env("BANKLINK_MONITOR_PIN") or "7777",
 }
 # Long-lived tokens persisted browser-side (localStorage): signing in once
 # keeps the laptop signed in for the whole demo day — no surprise logouts.
@@ -75,7 +90,12 @@ LOGIN_WINDOW_SECONDS = 60
 # so a login never "disappears" when Vercel routes the next request to a
 # different (cold) instance. Secret via env on Vercel
 # (BANKLINK_TOKEN_SECRET); the fallback is a demo-only default.
-TOKEN_SECRET = os.environ.get("BANKLINK_TOKEN_SECRET", "banklink-pq-demo-secret-change-in-production")
+TOKEN_SECRET = _required_env("BANKLINK_TOKEN_SECRET") or "banklink-pq-demo-secret-change-in-production"
+if not os.environ.get("BANKLINK_TOKEN_SECRET"):
+    import sys as _sys
+    print("WARNING: BANKLINK_TOKEN_SECRET unset — using the INSECURE demo fallback "
+          "secret (development only; set a long random secret for staging/production).",
+          file=_sys.stderr)
 REVOKED: dict[str, float] = {}          # token -> expiry (logout denylist, best-effort)
 LOGIN_FAILURES: dict[str, list[float]] = {}  # ip -> [timestamps]
 RATE_BUCKETS: dict[str, list[float]] = {}    # "bucket:ip" -> [timestamps]
@@ -124,7 +144,8 @@ def _rate_limit(request: Request, bucket: str, limit: int, window: int = 60) -> 
     hits = [t for t in RATE_BUCKETS.get(key, []) if now - t < window]
     RATE_BUCKETS[key] = hits
     if len(hits) >= limit:
-        service.security_event("Rate limit hit", f"{bucket} from {ip}")
+        service.security_event("Rate limit hit", f"{bucket} from {ip}",
+                               source=ip, auth_result="n/a")
         raise HTTPException(status_code=429,
                             detail={"code": "rate_limited",
                                     "message": "Too many requests — slow down"})
@@ -234,12 +255,14 @@ async def login(request: Request) -> dict:
     if expected is None or not isinstance(pin, str) or not hmac.compare_digest(pin, expected):
         failures.append(now)
         service.security_event("Failed login attempt",
-                               f"Role '{role}' from {ip} — wrong PIN")
+                               f"Role '{role}' from {ip} — wrong PIN",
+                               source=ip, auth_result="FAILURE")
         raise HTTPException(status_code=401,
                             detail={"code": "invalid_pin", "message": "Invalid role or PIN"})
     LOGIN_FAILURES.pop(ip, None)
     token = _issue_token(role)
-    service.security_event("Login successful", f"Role '{role}' logged in from {ip}")
+    service.security_event("Login successful", f"Role '{role}' logged in from {ip}",
+                           source=ip, auth_result="SUCCESS")
     return {"token": token, "role": role, "expires_in": SESSION_TTL_SECONDS}
 
 
@@ -316,6 +339,8 @@ async def create_transfer(request: Request) -> dict:
 def network_capture(request: Request) -> dict:
     """Attacker-tool feed: observable wire metadata only (no account needed)."""
     _rate_limit(request, "capture", limit=180)
+    service.note_tester_activity(request.client.host if request.client else "unknown",
+                                 "network_capture")
     return service.network_capture()
 
 
@@ -323,6 +348,8 @@ def network_capture(request: Request) -> dict:
 async def tamper(scenario: str, request: Request) -> dict:
     # External-attacker simulation: unauthenticated by design, rate-limited.
     _rate_limit(request, "attack", limit=60)
+    service.note_tester_activity(request.client.host if request.client else "unknown",
+                                 f"tamper:{scenario}")
     return _guard(service.run_tamper, scenario)
 
 
@@ -330,6 +357,8 @@ async def tamper(scenario: str, request: Request) -> dict:
 async def attack(scenario: str, request: Request) -> dict:
     # External-attacker simulation: unauthenticated by design, rate-limited.
     _rate_limit(request, "attack", limit=60)
+    service.note_tester_activity(request.client.host if request.client else "unknown",
+                                 f"attack:{scenario}")
     return _guard(service.run_attack, scenario)
 
 

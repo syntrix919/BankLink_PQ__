@@ -49,6 +49,28 @@ def canonical(obj: Any) -> bytes:
     return rfc8785.dumps(obj)
 
 
+def spki_sha256_pin(public_key) -> str:
+    """SHA-256 pin of a public key's DER SubjectPublicKeyInfo encoding.
+
+    This is the pin format used for Bank B SPKI pinning: the expected pin is
+    captured at provisioning time (or via BANKLINK_EXPECTED_BANK_B_MLKEM_SPKI_PIN)
+    and verified against the actual Bank B public key before any transfer
+    encryption uses it.
+    """
+    der = public_key.public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return hashlib.sha256(der).hexdigest()
+
+
+def verify_spki_pin(public_key, expected_pin: str) -> bool:
+    """Constant-time comparison of the actual SPKI pin to the expected pin."""
+    import hmac as _hmac
+    expected = (expected_pin or "").strip().lower()
+    if not expected:
+        return False
+    return _hmac.compare_digest(spki_sha256_pin(public_key), expected)
+
+
 def fingerprint(raw_pub: bytes, kind: str) -> str:
     return f"{kind}:sha384:{sha384_hex(raw_pub)[:32]}"
 
@@ -89,6 +111,7 @@ class InstitutionKeys:
                 "public_key_b64_prefix": b64e(mlkem_raw)[:48] + "…",
                 "public_key_len": len(mlkem_raw),
                 "fingerprint": fingerprint(mlkem_raw, "ML-KEM-1024"),
+                "spki_sha256_pin": spki_sha256_pin(self.mlkem_pub),
             },
             "ml_dsa": {
                 "algorithm": "ML-DSA-87",
@@ -100,6 +123,7 @@ class InstitutionKeys:
                 "algorithm": "X25519",
                 "public_key_b64": b64e(self.x25519_pub_raw),
                 "fingerprint": fingerprint(self.x25519_pub_raw, "X25519"),
+                "spki_sha256_pin": spki_sha256_pin(self.x25519_priv.public_key()),
             },
         }
 

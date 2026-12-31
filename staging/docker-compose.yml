@@ -1,0 +1,31 @@
+# Isolated staging for AUTHORIZED external penetration testing of BankLink-PQ.
+# Usage (on a host/VPS the team controls):
+#   cd staging && cp .env.example .env.staging   # set real secrets/PINs
+#   place fullchain.pem + privkey.pem in ./certs
+#   docker compose up -d --build
+# Only nginx (80/443) is reachable externally; the app port stays private.
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: staging/Dockerfile
+    env_file: .env.staging
+    environment:
+      # Strict mode: app refuses to start without env token secret + PINs.
+      BANKLINK_ENV: staging
+      BANKLINK_AUDIT_LOG_PATH: /app/logs/audit.jsonl
+      BANKLINK_TOKEN_SECRET: "${BANKLINK_TOKEN_SECRET:?set BANKLINK_TOKEN_SECRET in .env.staging}"
+    volumes:
+      - ./logs:/app/logs   # persistent audit log (JSONL) survives restarts
+    restart: unless-stopped
+    # No published ports on purpose: only the nginx proxy can reach the app.
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    restart: unless-stopped

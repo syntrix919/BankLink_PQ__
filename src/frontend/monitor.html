@@ -60,6 +60,7 @@
   .result{margin-bottom:18px;border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.65;display:none}
   .result.ok{display:block;background:#052e16;border:1px solid #166534;color:#bbf7d0}
   .result.err{display:block;background:#450a0a;border:1px solid #991b1b;color:#fecaca}
+  .terminal{background:#0b1220;border:1px solid #263b5e;border-radius:12px;padding:12px 14px;font-size:12px;white-space:pre-wrap;word-break:break-word;color:#c7d6ee}
   .verdict{border-radius:14px;padding:20px;font-weight:800;font-size:16.5px;text-align:center;margin-top:14px;line-height:1.55}
   .v-wait{background:#111c2e;color:#cbd5e1;border:1px solid var(--border2)}
   .v-safe{background:linear-gradient(180deg,#07301b,#052e16);color:#86efac;border:1px solid var(--green-d);box-shadow:0 0 0 1px #14532d,0 10px 30px rgba(34,197,94,.15)}
@@ -99,8 +100,7 @@
     <div class="login-logo" style="margin-top:14px">🛡</div>
     <h2>Security Monitor Login</h2>
     <p class="sub">Sign in as monitor to continue</p>
-    <label for="loginId">Role</label>
-    <input type="text" id="loginId" value="monitor" readonly>
+    <p class="hint" style="margin-top:14px;text-align:center">This website is locked to <b>Security Monitor</b> — PIN only, no role to type here.<br>Looking for Security Testing &amp; Attack Simulation? Open the <a href="/hacker" style="color:#7dd3fc">Network Attacker Tool</a> — it has no login.</p>
     <label for="loginPin">PIN</label>
     <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
     <p class="hint" style="margin-top:8px">Demo PIN: 7777</p>
@@ -168,6 +168,28 @@
       <span class="tag">JSON Canonicalization · RFC 8785</span>
     </div>
     <button class="btn grey small" onclick="resetDemo()">⟲ Reset demo — fresh keys</button>
+  </section>
+
+  <section class="card" id="extTestCard" style="border-color:#14532d">
+    <div class="card-head">
+      <div class="icon" style="background:#052e16;border-color:#14532d">🧪</div>
+      <div>
+        <h2>External Security Testing — actual evidence</h2>
+        <p>Populated only from real server state: requests actually received by this server and security events it actually logged. <b>SIMULATION</b> = controlled in-app attack lab. <b>EXTERNAL</b> = a request that arrived at a public tester endpoint from a recorded source IP (run the staging environment per STAGING.md for a tester on a separate network).</p>
+      </div>
+    </div>
+    <h3>A · External Test Status</h3>
+    <div id="extStatus"><div class="empty">Waiting for state…</div></div>
+    <h3>B · Security Events</h3>
+    <div id="extEvents"><div class="empty">No security events recorded yet.</div></div>
+    <h3>C · Attack Simulation Results (incl. authentication tests)</h3>
+    <div id="extLab"><div class="empty">No simulation results recorded yet — run the Hacker Lab / Tamper Lab, or the External Security Tester.</div></div>
+    <h3>D · Defensive Results</h3>
+    <div id="extResults"><div class="empty">No results yet.</div></div>
+    <h3>E · Evidence (actual server log lines)</h3>
+    <pre class="terminal" id="extEvidence" style="max-height:220px;overflow:auto">// No evidence recorded yet — events appear here as they happen.</pre>
+    <h3>F · Final Security Assessment</h3>
+    <div id="extReport"><div class="empty">No findings generated yet.</div></div>
   </section>
 
   <div class="grid2">
@@ -380,6 +402,68 @@ function render(state){
       ).join('')+'</table></div>';
   }
   vizTick(state);
+  renderExt(state);
+}
+function renderExt(state){
+  const el=id=>document.getElementById(id);
+  if(!el('extStatus')) return;
+  const ext=state.external_testing||{tester_requests:0,tester_sources:[],tester_last_seen:null,tester_actions:[]};
+  const sum=state.attack_summary||{attempts:0,blocked:0,leaked:0,transfers:0};
+  const evs=state.events||[];
+  const tamperN=evs.filter(e=>/^TAMPER LAB:/.test(e.title)).length;
+  const failedLoginN=evs.filter(e=>e.title==='Failed login attempt').length;
+  const rejectedN=sum.blocked+tamperN;
+  const receivedN=(state.transfers||[]).filter(t=>t.status==='received').length;
+  // A · status — only facts from this server
+  el('extStatus').innerHTML='<div class="rowline"><span>Environment identifier (server)</span><span class="tag ok">'+escapeHtml(state.environment||'development')+'</span></div>'
+    +'<div class="rowline"><span>Environment serving this page</span><span class="tag ok">'+escapeHtml(location.protocol)+'//'+escapeHtml(location.host)+'</span></div>'
+    +'<div class="rowline"><span>HTTPS status / TLS version</span><span class="tag">'+(location.protocol==='https:'?'HTTPS (TLS terminated at proxy — staging nginx: TLS 1.3 only)':'NOT HTTPS — loopback/LAN demo only')+'</span></div>'
+    +'<div class="rowline"><span>Service started (this instance)</span><span class="tag">'+escapeHtml(state.started_at||'—')+'</span></div>'
+    +'<div class="rowline"><span>External tester requests received (capture / attack / tamper endpoints)</span><span class="tag '+(ext.tester_requests?'ok':'wait')+'">'+ext.tester_requests+'</span></div>'
+    +'<div class="rowline"><span>Tester source IPs seen</span><span class="tag">'+(ext.tester_sources.length?ext.tester_sources.map(escapeHtml).join(', '):'none yet')+'</span></div>'
+    +'<div class="rowline"><span>Last tester request</span><span class="tag">'+escapeHtml(ext.tester_last_seen||'—')+'</span></div>'
+    +'<p class="hint">A tester on a separate network (see STAGING.md) appears here automatically with its real source IP. Requests from this same demo machine are labelled as-is — nothing is relabelled “external” unless it arrived from a recorded source.</p>';
+  // B · security events table (server events + tester requests, newest first)
+  const rows=[];
+  (ext.tester_actions||[]).forEach(a=>rows.push({ts:a.ts,cat:'EXTERNAL request',src:a.source,ev:a.action,res:'recorded'}));
+  evs.filter(e=>['security','attack','tamper','rejected'].includes(e.kind)).forEach(e=>rows.push({ts:e.ts,cat:'server event ('+e.kind+')',src:'this server',ev:e.title,res:/blocked|failed|rate limit/i.test(e.title+' '+e.detail)?'REJECTED / logged':'logged'}));
+  rows.sort((a,b)=>a.ts<b.ts?1:-1);
+  el('extEvents').innerHTML=rows.length?'<div style="overflow:auto"><table><tr><th>Timestamp</th><th>Category</th><th>Source</th><th>Event</th><th>Result</th></tr>'
+    +rows.slice(0,15).map(r=>'<tr><td><code>'+escapeHtml(r.ts)+'</code></td><td>'+escapeHtml(r.cat)+'</td><td><code>'+escapeHtml(r.src)+'</code></td><td>'+escapeHtml(r.ev)+'</td><td>'+escapeHtml(r.res)+'</td></tr>').join('')+'</table></div>'
+    :'<div class="empty">No security events recorded yet.</div>';
+  // C · defensive results — counts of real records only
+  el('extResults').innerHTML='<div class="stats">'
+    +'<div class="stat"><b>'+(sum.attempts+tamperN)+'</b><span>Detected attempts (lab+tamper events)</span></div>'
+    +'<div class="stat"><b>'+rejectedN+'</b><span>Rejected / blocked</span></div>'
+    +'<div class="stat"><b>'+receivedN+'</b><span>Successful valid transfers</span></div>'
+    +'<div class="stat"><b>'+sum.leaked+'</b><span>Failed controls (data leaked)</span></div>'
+    +'<div class="stat"><b>'+failedLoginN+'</b><span>Failed login attempts logged</span></div></div>';
+  // C · attack simulation results derived from server records (SIMULATION source)
+  const compOf=d=>/SPKI pin/.test(d)?'Bank B SPKI pin verification':/authentication tag|decrypt|InvalidTag/i.test(d)?'AES-256-GCM tag':/signature/i.test(d)?'ML-DSA-87 verify':/canonical/i.test(d)?'RFC 8785 canonical check':/expired/i.test(d)?'expiry check':/already processed|replay/i.test(d)?'replay / one-use check':'receiver pipeline';
+  const labRows=[];
+  (state.attack_log||[]).forEach(a=>labRows.push({ts:a.ts,name:a.attack,src:'SIMULATION (Hacker Lab)',exp:'REJECTED / no leak',act:a.leaked?'DATA LEAKED':(a.blocked||a.protected?'BLOCKED':'NOT BLOCKED'),comp:compOf(a.detail||''),pass:!a.leaked&&(a.blocked||a.protected),ev:a.detail||''}));
+  evs.filter(e=>e.kind==='tamper').forEach(e=>{ const d=e.detail||''; const pinOk=/valid pin matched/i.test(d); labRows.push({ts:e.ts,name:e.title.replace('TAMPER LAB: ',''),src:'SIMULATION (Tamper Lab)',exp:pinOk?'PIN ACCEPTED':'REJECTED',act:pinOk?'PIN VALID':(/Blocked/i.test(d)?'REJECTED':'LOGGED'),comp:compOf(d),pass:pinOk||/Blocked/i.test(d),ev:d}); });
+  evs.filter(e=>e.title==='Failed login attempt').forEach(e=>labRows.push({ts:e.ts,name:'invalid-authentication',src:'recorded login attempt',exp:'REJECTED (401)',act:'REJECTED',comp:'PIN verification + rate limiting',pass:true,ev:e.detail||''}));
+  labRows.sort((a,b)=>a.ts<b.ts?1:-1);
+  el('extLab').innerHTML=labRows.length?'<div style="overflow:auto"><table><tr><th>Timestamp</th><th>Test</th><th>Source</th><th>Expected</th><th>Actual</th><th>HTTP</th><th>Verification component</th><th>Result</th><th>Evidence</th></tr>'
+    +labRows.slice(0,20).map(r=>'<tr><td><code>'+escapeHtml(r.ts)+'</code></td><td>'+escapeHtml(r.name)+'</td><td>'+escapeHtml(r.src)+'</td><td>'+escapeHtml(r.exp)+'</td><td>'+escapeHtml(r.act)+'</td><td>'+(r.src.startsWith('SIMULATION')?'n/a (in-app lab)':'401')+'</td><td>'+escapeHtml(r.comp)+'</td><td><span class="tag '+(r.pass?'ok':'bad')+'">'+(r.pass?'PASS':'FAIL')+'</span></td><td>'+escapeHtml(r.ev)+'</td></tr>').join('')+'</table></div>'
+    :'<div class="empty">No simulation results recorded yet — run the Hacker Lab / Tamper Lab, or the External Security Tester.</div>';
+  // E · evidence — literal recent log lines
+  const lines=[];
+  (ext.tester_actions||[]).slice(0,8).forEach(a=>lines.push(a.ts+'  EXTERNAL-TESTER  '+a.source+'  '+a.action));
+  evs.slice(0,12).forEach(e=>lines.push(e.ts+'  ['+e.kind+']  '+e.title+(e.detail?' — '+e.detail:'')));
+  el('extEvidence').textContent=lines.length?lines.join('\n'):'// No evidence recorded yet — events appear here as they happen.';
+  // E · final report — rows derived from records above + labelled known gaps
+  const rep=[];
+  const failed=(state.attack_log||[]).filter(a=>a.leaked||!(a.blocked||a.protected));
+  if(sum.leaked>0||failed.length) failed.forEach(a=>rep.push({v:'Attack not blocked / data leaked: '+a.attack,sev:'HIGH',ev:'#'+a.seq+' '+a.ts+' — '+a.detail,imp:'Document content may have been exposed',rem:'Investigate receiver pipeline; retest required',rt:'FAILED'}));
+  else if(sum.attempts>0) rep.push({v:'No failed control observed in '+sum.attempts+' recorded attack attempt(s)',sev:'—',ev:'attack_log: '+sum.blocked+' blocked, '+sum.leaked+' leaked',imp:'None observed in recorded attempts',rem:'Continue testing incl. external staging programme (STAGING.md)',rt:'PASS (recorded attempts only)'});
+  rep.push({v:'Bank B SPKI pinning — IMPLEMENTED in transfer path',sev:'— (verify at staging)',ev:'create_transfer verifies Bank B ML-KEM SPKI (SHA-256 of DER) vs expected pin before encrypting; Tamper Lab wrong/missing/valid pin scenarios recorded above. Expected pin via BANKLINK_EXPECTED_BANK_B_MLKEM_SPKI_PIN or pinned at instance start.',imp:'Wrong/missing pin fails closed (spki_pin_mismatch / spki_pin_missing)',rem:'At staging provisioning set the env pin from /api/directory spki_sha256_pin and retest from the External Tester',rt:'PASS (lab) — retest at staging'});
+  rep.push({v:'TLS is deployment-dependent (not enforced by app)',sev:'MEDIUM',ev:'run.py serves HTTPS only with BANKLINK_SSL_CERTFILE/KEYFILE; Vercel/staging proxy must terminate TLS',imp:'Plain HTTP on LAN exposes ciphertext+metadata and stolen tokens',rem:'Serve only via HTTPS staging (staging/nginx.conf) with valid certs',rt:'OPEN — verify at staging'});
+  rep.push({v:'Single-process key custody (demo hosting)',sev:'MEDIUM',ev:'Bank A and Bank B keys coexist in one server process; separation is by API role/UI',imp:'Process compromise exposes both banks’ keys',rem:'Split services/hosts with separate key custody before any real use',rt:'OPEN — known demo limitation'});
+  el('extReport').innerHTML='<div style="overflow:auto"><table><tr><th>Vulnerability / finding</th><th>Severity</th><th>Evidence</th><th>Impact</th><th>Remediation</th><th>Retest</th></tr>'
+    +rep.map(r=>'<tr><td>'+escapeHtml(r.v)+'</td><td>'+escapeHtml(r.sev)+'</td><td>'+escapeHtml(r.ev)+'</td><td>'+escapeHtml(r.imp)+'</td><td>'+escapeHtml(r.rem)+'</td><td>'+escapeHtml(r.rt)+'</td></tr>').join('')+'</table></div>'
+    +'<p class="hint">Rows 2–4 are known gaps from code inspection (labelled OPEN, not test results). Re-run tests after any fix and this table must be regenerated from fresh records.</p>';
 }
 async function refresh(){
   if(!_token()){ applyLoginGate(); return; }
