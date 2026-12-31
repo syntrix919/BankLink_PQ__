@@ -5,6 +5,7 @@ Separate websites, one per role — each page contains only its own UI:
   GET  /bank-b   Bank B receiver    (username bank-b, PIN 2222)
   GET  /monitor  Security Monitor   (username monitor, PIN 7777, judge screen)
   GET  /  + /login  Dashboard chooser page (no login here; sign in on the dashboard you open)
+  GET  /hacker + /attack  Security Testing & Attack Simulation (NO login)
 
 There is no in-built hacking/simulation system: security testing is done
 genuinely from outside by the standalone External Security Tester
@@ -258,6 +259,12 @@ def bank_b_page() -> str:
     return _page("bank_b.html")
 
 
+@app.get("/hacker", response_class=HTMLResponse)
+@app.get("/attack", response_class=HTMLResponse)
+def hacker_page() -> str:
+    return _page("hacker.html")
+
+
 # --------------------------------------------------------------------------
 # Auth endpoints
 # --------------------------------------------------------------------------
@@ -367,6 +374,33 @@ async def create_offer(request: Request) -> dict:
 async def create_transfer(request: Request) -> dict:
     _require(request, "bank-a")
     return _guard(service.create_transfer, await _json_body(request))
+
+
+@app.get("/api/network/capture")
+def network_capture(request: Request) -> dict:
+    """Attacker-tool feed: observable wire metadata only (no account needed)."""
+    _rate_limit(request, "capture", limit=180)
+    service.note_tester_activity(request.client.host if request.client else "unknown",
+                                 "network_capture")
+    return service.network_capture()
+
+
+@app.post("/api/tamper/{scenario}")
+async def tamper(scenario: str, request: Request) -> dict:
+    # External-attacker simulation: unauthenticated by design, rate-limited.
+    _rate_limit(request, "attack", limit=60)
+    service.note_tester_activity(request.client.host if request.client else "unknown",
+                                 f"tamper:{scenario}")
+    return _guard(service.run_tamper, scenario)
+
+
+@app.post("/api/attack/{scenario}")
+async def attack(scenario: str, request: Request) -> dict:
+    # External-attacker simulation: unauthenticated by design, rate-limited.
+    _rate_limit(request, "attack", limit=60)
+    service.note_tester_activity(request.client.host if request.client else "unknown",
+                                 f"attack:{scenario}")
+    return _guard(service.run_attack, scenario)
 
 
 @app.post("/api/reset")

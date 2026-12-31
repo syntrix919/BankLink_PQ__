@@ -137,7 +137,7 @@ async function doLogin(){
     if(!res.ok) throw new Error((data.detail&&data.detail.message)||'Login failed');
     _store('bl_token_'+ROLE, data.token);
     document.getElementById('loginOverlay').style.display='none';
-    showResult('ok','🔐 Signed in as <b>bank-b</b>.');
+    showResult('ok','🔐 Signed in as <b>Bank B (bank-b)</b> — receiver.');
     await refresh();
   }catch(e){ err.textContent='❌ '+e.message; }
 }
