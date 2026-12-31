@@ -20,7 +20,7 @@ Source of truth: `src/backend/main.py` (`ROLE_PINS`, `ROLE_USERNAMES`).
 |---|---|---|---|---|
 | Bank A | `bank-a` | `1111` | Sender (REQUEST + TRANSFER) | `/bank-a` |
 | Bank B | `bank-b` | `2222` | Receiver (OFFER) | `/bank-b` |
-| Monitor | `monitor` | `7777` | Judge screen (RESET, view state) | `/monitor` (or via unified login at `/`) |
+| Monitor | `monitor` | `7777` | Judge screen (RESET, view state) | `/monitor` (chooser page at `/` links to it) |
 
 ### Accounts that do **not** exist (verified in code)
 - **No administrator account.** There is no admin role anywhere in the code.
@@ -173,8 +173,8 @@ control — the tester and unit tests check the specific codes above.
 
 1. **Server laptop:** start app (LAN: `BANKLINK_HOST=0.0.0.0 python run.py`;
    staging: `cd staging && docker compose up -d`).
-2. **Server laptop browser:** open the one login page (`/`), sign in as
-   `monitor`/`7777`, click **Open** on Security Monitor. Leave it open —
+2. **Server laptop browser:** open the chooser page (`/`), click **Open** on
+   Security Monitor, then sign in there as `monitor`/`7777`. Leave it open —
    this is the judges' evidence screen.
 3. **Bank A laptop/screen:** login `bank-a`/`1111`, send REQUEST.
 4. **Bank B screen:** login `bank-b`/`2222`, issue OFFER.

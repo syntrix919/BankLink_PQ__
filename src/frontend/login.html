@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BankLink-PQ — One Login for All Dashboards</title>
+<title>BankLink-PQ — One Page for All Dashboards</title>
 <style>
-  :root{--bg:#070d1a;--panel:#0d1730;--panel2:#111f3d;--border:#22365e;--border2:#2f4a7d;--text:#e8effc;--muted:#93a7c4;--faint:#6b7fa3;--blue:#2563eb;--sky:#0ea5e9;--green:#22c55e;--red:#ef4444}
+  :root{--bg:#070d1a;--panel:#0d1730;--panel2:#111f3d;--border:#22365e;--border2:#2f4a7d;--text:#e8effc;--muted:#93a7c4;--faint:#6b7fa3;--blue:#2563eb;--green:#16a34a}
   *{box-sizing:border-box}
   body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:radial-gradient(900px 500px at 50% -10%,#102242 0,#070d1a 60%);color:var(--text);min-height:100vh}
   .wrap{max-width:640px;margin:0 auto;padding:48px 20px}
@@ -13,24 +13,16 @@
   h1{text-align:center;font-size:26px;margin:16px 0 6px}
   .sub{text-align:center;color:var(--muted);margin:0 0 8px}
   .card{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:26px;margin-top:22px}
-  label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:700;margin:14px 0 6px}
-  input{width:100%;background:#0a1428;border:1.5px solid var(--border);border-radius:12px;color:var(--text);padding:13px 14px;font-size:16px;outline:none}
-  input:focus{border-color:#38bdf8}
-  .btn{display:inline-block;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:1.5px solid #60a5fa;border-radius:12px;padding:12px 20px;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none;text-align:center}
+  .hint{color:var(--muted);font-size:13px;line-height:1.5}
+  .btn{display:inline-block;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:1.5px solid #60a5fa;border-radius:12px;padding:12px 20px;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none;text-align:center;flex:none}
   .btn.green{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#4ade80}
   .btn.grey{background:#16233f;border-color:var(--border2)}
-  .btn.wide{width:100%;margin-top:18px}
-  .hint{color:var(--muted);font-size:13px;line-height:1.5}
-  .err{color:#fca5a5;min-height:20px;font-size:14px;margin-top:10px}
-  .ok{color:#86efac}
   .dash{display:flex;align-items:center;gap:14px;background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:16px;margin-top:12px}
   .dash .ic{font-size:26px;width:52px;height:52px;border-radius:14px;background:#0a1428;border:1.5px solid var(--border2);display:flex;align-items:center;justify-content:center;flex:none}
   .dash b{font-size:16px}
   .dash p{margin:2px 0 0;color:var(--muted);font-size:13px}
-  .dash .btn{margin-left:auto;flex:none}
   .tag{font-size:11px;font-weight:700;border-radius:999px;padding:3px 10px;border:1px solid var(--border2);color:var(--muted)}
   .tag.ok{color:#86efac;border-color:#166534}
-  .hidden{display:none}
   footer{text-align:center;color:var(--faint);font-size:12px;margin-top:28px}
 </style>
 </head>
@@ -38,73 +30,26 @@
 <div class="wrap">
   <div class="logo">🏦</div>
   <h1>BankLink-PQ</h1>
-  <p class="sub">One login page for all dashboards</p>
+  <p class="sub">One page for all dashboards — pick one, then sign in there</p>
 
-  <div class="card" id="loginCard">
-    <p class="hint" style="text-align:center">Sign in with your account username and PIN.<br>
-    Type `bank-a`, `bank-b` or `monitor` — spellings like `Bank A` also work.</p>
-    <label for="loginUser">Username</label>
-    <input type="text" id="loginUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. bank-a" onkeydown="if(event.key==='Enter')document.getElementById('loginPin').focus()">
-    <label for="loginPin">PIN</label>
-    <input type="password" id="loginPin" inputmode="numeric" autocomplete="current-password" placeholder="Your PIN" onkeydown="if(event.key==='Enter')doLogin()">
-    <div class="err" id="loginError"></div>
-    <button class="btn wide" onclick="doLogin()">Sign in</button>
-    <p class="hint" style="text-align:center;margin-top:14px">After signing in you choose your dashboard below. Each dashboard still checks your account on the server (a Bank A login cannot use Bank B functions — that protection stays).</p>
+  <div class="card">
+    <div class="dash"><div class="ic">🏦</div><div><b>Bank A</b> <span class="tag" id="tag-bank-a">sender</span><p>Sign in as bank-a, then send the signed request and the encrypted file.</p></div><a class="btn" href="/bank-a">Open</a></div>
+    <div class="dash"><div class="ic">🏛️</div><div><b>Bank B</b> <span class="tag" id="tag-bank-b">receiver</span><p>Sign in as bank-b, verify requests, issue offers, receive files.</p></div><a class="btn green" href="/bank-b">Open</a></div>
+    <div class="dash"><div class="ic">🛡️</div><div><b>Security Monitor</b> <span class="tag" id="tag-monitor">judge screen</span><p>Sign in as monitor, watch transfers and recorded security events.</p></div><a class="btn grey" href="/monitor">Open</a></div>
+    <p class="hint" style="text-align:center;margin-top:16px">No login on this page. Click <b>Open</b>, and the dashboard asks for its username + PIN — enter them there and you're in.</p>
   </div>
 
-  <div class="card hidden" id="dashCard">
-    <b id="signedAs" class="ok"></b>
-    <div class="dash"><div class="ic">🏦</div><div><b>Bank A</b> <span class="tag" id="tag-bank-a">sender</span><p>Send the signed request and the encrypted file to Bank B.</p></div><a class="btn" href="/bank-a">Open</a></div>
-    <div class="dash"><div class="ic">🏛️</div><div><b>Bank B</b> <span class="tag" id="tag-bank-b">receiver</span><p>Verify requests, issue offers, receive files and receipts.</p></div><a class="btn green" href="/bank-b">Open</a></div>
-    <div class="dash"><div class="ic">🛡️</div><div><b>Security Monitor</b> <span class="tag" id="tag-monitor">judge screen</span><p>Watch transfers and every recorded security event.</p></div><a class="btn grey" href="/monitor">Open</a></div>
-    <button class="btn grey wide" onclick="logoutAll()">Sign out (all dashboards)</button>
-  </div>
-
-  <footer>BankLink-PQ · Synthetic demo data only · Sign-in persists on this browser until sign-out</footer>
+  <footer>BankLink-PQ · Synthetic demo data only</footer>
 </div>
 
 <script>
-function norm(v){return v.trim().toLowerCase().replace(/[\s_]+/g,'-').replace(/-{2,}/g,'-');}
 function stored(role){ try{return localStorage.getItem('bl_token_'+role);}catch(e){return null;} }
-function refreshChooser(){
-  const roles=['bank-a','bank-b','monitor'];
-  const signed=roles.filter(r=>stored(r));
-  document.getElementById('dashCard').classList.toggle('hidden', signed.length===0);
-  document.getElementById('loginCard').classList.toggle('hidden', signed.length>0);
-  if(signed.length){
-    document.getElementById('signedAs').textContent='✓ Signed in: '+signed.join(', ');
-    roles.forEach(r=>{
-      const t=document.getElementById('tag-'+r);
-      if(stored(r)){ t.textContent='ready ✓'; t.className='tag ok'; }
-      else { t.textContent='needs its own login'; t.className='tag'; }
-    });
+['bank-a','bank-b','monitor'].forEach(r=>{
+  if(stored(r)){
+    const t=document.getElementById('tag-'+r);
+    t.textContent='signed in ✓'; t.className='tag ok';
   }
-}
-async function doLogin(){
-  const username=document.getElementById('loginUser').value.trim();
-  const pin=document.getElementById('loginPin').value.trim();
-  const err=document.getElementById('loginError');
-  const role=norm(username);
-  try{
-    const res=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({role,username,pin})});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok) throw new Error((data.detail&&data.detail.message)||'Login failed');
-    try{ localStorage.setItem('bl_token_'+role, data.token); }catch(e){}
-    err.textContent='';
-    refreshChooser();
-  }catch(e){ err.textContent='❌ '+e.message; }
-}
-function logoutAll(){
-  ['bank-a','bank-b','monitor'].forEach(r=>{
-    const t=stored(r);
-    if(t) fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-Session-Token':t}}).catch(()=>{});
-    try{ localStorage.removeItem('bl_token_'+r); }catch(e){}
-  });
-  refreshChooser();
-}
-refreshChooser();
-setTimeout(()=>document.getElementById('loginUser').focus(),60);
+});
 </script>
 </body>
 </html>

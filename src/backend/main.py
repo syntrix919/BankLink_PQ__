@@ -4,7 +4,7 @@ Separate websites, one per role — each page contains only its own UI:
   GET  /bank-a   Bank A sender      (username bank-a, PIN 1111)
   GET  /bank-b   Bank B receiver    (username bank-b, PIN 2222)
   GET  /monitor  Security Monitor   (username monitor, PIN 7777, judge screen)
-  GET  /  + /login  ONE unified login page -> choose Bank A / Bank B / Monitor
+  GET  /  + /login  Dashboard chooser page (no login here; sign in on the dashboard you open)
 
 There is no in-built hacking/simulation system: security testing is done
 genuinely from outside by the standalone External Security Tester
