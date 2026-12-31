@@ -32,7 +32,7 @@ def _fresh():
 
 
 def _hdr(client: TestClient, role: str) -> dict:
-    res = client.post("/api/login", json={"role": role, "pin": PINS[role]})
+    res = client.post("/api/login", json={"role": role, "username": role, "pin": PINS[role]})
     assert res.status_code == 200, res.text
     return {"X-Session-Token": res.json()["token"]}
 
@@ -497,3 +497,34 @@ def test_staging_tls_and_compose_hardening():
     assert "BANKLINK_AUDIT_LOG_PATH" in compose
     assert "8000:8000" not in compose  # app port must not be published
     assert '"443:443"' in compose
+
+
+def test_login_requires_correct_username_when_provided():
+    """Login pages send an editable Username (prefilled bank-a/bank-b/
+    monitor). Correct username+PIN -> 200 with username echoed; wrong
+    username (even with right PIN) -> 401; wrong username for another
+    role's account -> 401."""
+    client = TestClient(app)
+    ok = client.post("/api/login", json={"role": "bank-a", "username": "bank-a",
+                                         "pin": "1111"})
+    assert ok.status_code == 200
+    assert ok.json()["username"] == "bank-a"
+    bad_user = client.post("/api/login", json={"role": "bank-a",
+                                               "username": "monitor", "pin": "1111"})
+    assert bad_user.status_code == 401
+    bad_user2 = client.post("/api/login", json={"role": "bank-b",
+                                                "username": "hacker", "pin": "2222"})
+    assert bad_user2.status_code == 401
+
+
+def test_login_pages_have_editable_username_field():
+    client = TestClient(app)
+    for path, user in (("/bank-a", "bank-a"), ("/bank-b", "bank-b"),
+                       ("/monitor", "monitor")):
+        page = client.get(path).text
+        assert 'id="loginUser"' in page, path
+        assert f'value="{user}"' in page, path
+        assert 'id="loginUser" value="%s" readonly' % user not in page, path
+        assert 'id="loginPin"' in page, path  # PIN (asterisks) stays as-is
+    # Hacker tool still has no login at all.
+    assert 'id="loginUser"' not in client.get("/hacker").text

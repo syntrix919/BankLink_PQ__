@@ -80,6 +80,14 @@ ROLE_PINS = {
     "bank-b": _required_env("BANKLINK_BANK_B_PIN") or "2222",
     "monitor": _required_env("BANKLINK_MONITOR_PIN") or "7777",
 }
+# Expected login username per role (each website is locked to its role).
+# Login pages show an editable Username field prefilled with these values;
+# the server validates the submitted username against this mapping.
+ROLE_USERNAMES = {
+    "bank-a": _required_env("BANKLINK_BANK_A_USERNAME") or "bank-a",
+    "bank-b": _required_env("BANKLINK_BANK_B_USERNAME") or "bank-b",
+    "monitor": _required_env("BANKLINK_MONITOR_USERNAME") or "monitor",
+}
 # Long-lived tokens persisted browser-side (localStorage): signing in once
 # keeps the laptop signed in for the whole demo day — no surprise logouts.
 SESSION_TTL_SECONDS = 12 * 3600
@@ -251,11 +259,19 @@ async def login(request: Request) -> dict:
     body = await _json_body(request)
     role = body.get("role")
     pin = body.get("pin")
+    username = body.get("username")
     expected = ROLE_PINS.get(role) if isinstance(role, str) else None
-    if expected is None or not isinstance(pin, str) or not hmac.compare_digest(pin, expected):
+    expected_user = ROLE_USERNAMES.get(role) if isinstance(role, str) else None
+    # Username is always sent by the login pages/External Tester and must
+    # match the role's account. (API clients that omit it keep working for
+    # backward compatibility, but a wrong username is rejected like a wrong PIN.)
+    user_ok = username is None or (isinstance(username, str)
+                                   and expected_user is not None
+                                   and hmac.compare_digest(username, expected_user))
+    if expected is None or not user_ok or not isinstance(pin, str) or not hmac.compare_digest(pin, expected):
         failures.append(now)
         service.security_event("Failed login attempt",
-                               f"Role '{role}' from {ip} — wrong PIN",
+                               f"Role '{role}' from {ip} — invalid credentials",
                                source=ip, auth_result="FAILURE")
         raise HTTPException(status_code=401,
                             detail={"code": "invalid_pin", "message": "Invalid role or PIN"})
@@ -263,7 +279,8 @@ async def login(request: Request) -> dict:
     token = _issue_token(role)
     service.security_event("Login successful", f"Role '{role}' logged in from {ip}",
                            source=ip, auth_result="SUCCESS")
-    return {"token": token, "role": role, "expires_in": SESSION_TTL_SECONDS}
+    return {"token": token, "role": role, "username": expected_user,
+            "expires_in": SESSION_TTL_SECONDS}
 
 
 @app.post("/api/logout")

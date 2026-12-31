@@ -100,7 +100,9 @@
     <div class="login-logo" style="margin-top:14px">🛡</div>
     <h2>Security Monitor Login</h2>
     <p class="sub">Sign in as monitor to continue</p>
-    <p class="hint" style="margin-top:14px;text-align:center">This website is locked to <b>Security Monitor</b> — PIN only, no role to type here.<br>Looking for Security Testing &amp; Attack Simulation? Open the <a href="/hacker" style="color:#7dd3fc">Network Attacker Tool</a> — it has no login.</p>
+    <p class="hint" style="margin-top:14px;text-align:center">This website is locked to <b>Security Monitor</b> — PIN only, sign in with the username below and your PIN.<br>Looking for Security Testing &amp; Attack Simulation? Open the <a href="/hacker" style="color:#7dd3fc">Network Attacker Tool</a> — it has no login.</p>
+    <label for="loginUser">Username</label>
+    <input type="text" id="loginUser" value="monitor" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" onkeydown="if(event.key==='Enter')doLogin()">
     <label for="loginPin">PIN</label>
     <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
     <p class="hint" style="margin-top:8px">Demo PIN: 7777</p>
@@ -236,11 +238,12 @@ function applyLoginGate(){
   setTimeout(()=>document.getElementById('loginPin').focus(),60);
 }
 async function doLogin(){
+  const username=document.getElementById('loginUser').value.trim();
   const pin=document.getElementById('loginPin').value.trim();
   const err=document.getElementById('loginError');
   try{
     const res=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({role:ROLE,pin})});
+      body:JSON.stringify({role:ROLE,username,pin})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok) throw new Error((data.detail&&data.detail.message)||'Login failed');
     _store('bl_token_'+ROLE, data.token);
