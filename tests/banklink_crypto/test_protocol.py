@@ -94,69 +94,46 @@ def test_health_and_state_endpoints():
         assert bank["ml_dsa"]["public_key_len"] == 2592
 
 
-@pytest.mark.parametrize("scenario", [
-    "replay", "flip_ciphertext", "corrupt_signature",
-    "tamper_header", "non_canonical_json", "expired",
-    "bad_transaction_id", "untrusted_signer", "wrong_profile",
-    "auth_tag_failure", "wrong_spki_pin", "missing_spki_pin",
-])
-def test_tamper_lab_blocks_every_scenario(scenario):
+def test_signin_first_no_dashboard_before_login():
+    """Access rule (owner-requested): an anonymous visitor sees only the
+    sign-in page. Dashboard pages redirect to sign-in until login, and
+    after login a role can only ever reach its own dashboard."""
     client = TestClient(app)
-    _run_flow(client)
-    res = client.post(f"/api/tamper/{scenario}")
-    assert res.status_code == 200, res.text
-    assert res.json()["blocked"] is True, res.json()
+    landing = client.get("/")
+    assert landing.status_code == 200
+    assert 'id="username"' in landing.text and 'id="pin"' in landing.text
+    assert 'id="role"' in landing.text
+    assert "Send a file to Bank B" not in landing.text  # no dashboard content
+    for path in ("/bank-a", "/bank-b", "/monitor"):
+        res = client.get(path, follow_redirects=False)
+        assert res.status_code == 302 and res.headers["location"] == "/", path
+    assert client.get("/api/session").status_code == 401
+    _hdr(client, "bank-a")  # login also sets the browser cookie
+    assert client.get("/api/session").json()["role"] == "bank-a"
+    assert client.get("/bank-a").status_code == 200
+    own = client.get("/", follow_redirects=False)
+    assert own.status_code == 302 and own.headers["location"] == "/bank-a"
+    for path in ("/bank-b", "/monitor"):
+        res = client.get(path, follow_redirects=False)
+        assert res.status_code == 302 and res.headers["location"] == "/bank-a", path
+    # Logout (cookie auth) closes access again.
+    assert client.post("/api/logout").status_code == 200
+    assert client.get("/bank-a", follow_redirects=False).status_code == 302
+    assert client.get("/api/session").status_code == 401
 
 
-def test_hacker_sniff_leaks_no_document_content():
+def test_internal_hacking_and_tamper_surfaces_removed():
+    """Security testing is external only: there is no in-app Hacker Lab,
+    Tamper Lab, network-capture feed, or attack simulator — page or API."""
     client = TestClient(app)
+    for path in ("/hacker", "/attack"):
+        assert client.get(path, follow_redirects=False).status_code == 404, path
+    assert client.post("/api/attack/mitm").status_code == 404
+    assert client.post("/api/tamper/flip_ciphertext").status_code == 404
+    assert client.get("/api/network/capture").status_code == 404
     _run_flow(client)
-    res = client.post("/api/attack/sniff")
-    assert res.status_code == 200, res.text
-    body = res.json()
-    assert body["protected"] is True
-    assert body["document_leaked"] is False
-    wire = body["on_the_wire"]
-    assert "E-1" not in wire["ciphertext_b64_prefix"]
-    assert "100.00" not in wire["ciphertext_b64_prefix"]
-
-
-def test_hacker_decrypt_attempts_all_fail():
-    client = TestClient(app)
-    _run_flow(client)
-    res = client.post("/api/attack/decrypt")
-    assert res.status_code == 200, res.text
-    body = res.json()
-    assert body["blocked"] is True
-    assert body["document_recovered"] is False
-    assert body["attempts"] and all(not a["success"] for a in body["attempts"])
-
-
-@pytest.mark.parametrize("scenario", ["mitm", "impersonate", "replay"])
-def test_hacker_mitm_impersonate_replay_blocked(scenario):
-    client = TestClient(app)
-    _run_flow(client)
-    res = client.post(f"/api/attack/{scenario}")
-    assert res.status_code == 200, res.text
-    body = res.json()
-    assert body["blocked"] is True, body
-    assert body["stages"] and all(s["result"] == "BLOCKED" for s in body["stages"])
-
-
-def test_attack_log_and_monitor_summary_catch_the_hacker():
-    client = TestClient(app)
-    _run_flow(client)
-    for scenario in ("sniff", "decrypt", "mitm", "impersonate", "replay"):
-        assert client.post(f"/api/attack/{scenario}").status_code == 200
-    state = client.get("/api/state", headers=_hdr(client, "monitor")).json()
-    summary = state["attack_summary"]
-    assert summary["attempts"] == 5
-    assert summary["blocked"] == 5
-    assert summary["leaked"] == 0
-    assert summary["data_safe"] is True
-    assert summary["hacker_caught"] is True
-    assert [a["attack"] for a in state["attack_log"]] == [
-        "replay", "impersonate", "mitm", "decrypt", "sniff"]
+    assert client.post("/api/attack/sniff").status_code == 404
+    assert client.post("/api/tamper/replay").status_code == 404
 
 
 def test_auth_required_and_roles_enforced():
@@ -229,74 +206,46 @@ def test_oversized_document_and_filename_sanitization():
     assert big.json()["detail"]["code"] == "payload_too_large"
 
 
-def test_network_capture_for_attacker_tool_leaks_no_content():
-    client = TestClient(app)
-    out = _run_flow(client)  # no login needed for the capture feed (external attacker)
-    res = client.get("/api/network/capture")
-    assert res.status_code == 200, res.text
-    body = res.json()
-    assert body["count"] == 1
-    cap = body["captures"][0]
-    assert cap["transfer_id"] == out["transfer"]["transfer_id"]
-    assert "received_document" not in cap
-    assert "E-1" not in cap["ciphertext_b64_prefix"]
-
-
 def test_separate_websites_each_contain_only_their_own_ui():
     client = TestClient(app)
-    # Bank A website: sender only — no receiver inbox, no hacker, no monitor
+    _hdr(client, "bank-a")
     a = client.get("/bank-a").text
     assert "Send a file to Bank B" in a
-    assert "loginOverlay" in a
+    assert "loginOverlay" not in a and 'id="loginPin"' not in a
     assert "Incoming requests" not in a
-    assert "Hacker Attack Simulator" not in a
     assert "verdictBanner" not in a
-    # Bank B website: receiver only — no sender compose box, no hacker/monitor
+    client = TestClient(app)
+    _hdr(client, "bank-b")
     b = client.get("/bank-b").text
     assert "Files from Bank A" in b
-    assert "loginOverlay" in b
+    assert "loginOverlay" not in b and 'id="loginPin"' not in b
     assert "Paste your file content here" not in b
-    assert "Hacker Attack Simulator" not in b
     assert "verdictBanner" not in b
-    # Security Monitor website (judge screen), at /monitor: monitoring only
-    for home in (client.get("/monitor").text,):
-        assert 'href="/hacker"' in home
-        assert "Security Monitor" in home
-        assert "Did we catch the hacker?" in home
-        assert "verdictBanner" in home and "attackLog" in home and "vizPacket" in home
-        assert "Paste your file content here" not in home
-        assert "Hacker Attack Simulator" not in home
-    # Hacker tool website: standalone, NO login gate, capture feed + attacks only
-    for path in ("/hacker", "/attack"):
-        h = client.get(path)
-        assert h.status_code == 200
-        assert "Live network capture" in h.text
-        assert "loginOverlay" not in h.text
-        assert "verdictBanner" not in h.text
-
-
-def test_single_process_ui_pages_and_no_second_laptop_needed():
-    """One server / one browser must be enough: all roles served by one app."""
     client = TestClient(app)
-    for path in ("/", "/bank-a", "/bank-b", "/attack", "/hacker", "/monitor"):
-        res = client.get(path)
-        assert res.status_code == 200, path
-    assert "BankLink-PQ" in client.get("/").text
-    assert "Observer" not in client.get("/").text  # overview role removed entirely
+    _hdr(client, "monitor")
+    m = client.get("/monitor").text
+    assert "Security Monitor" in m
+    assert "Attack verdict" in m
+    assert "verdictBanner" in m and "attackLog" in m and "vizPacket" in m
+    assert "Paste your file content here" not in m
+    assert "/hacker" not in m and "Hacker Lab" not in m and "Tamper Lab" not in m
 
 
-def test_login_pages_have_no_readonly_role_input_to_type_into():
-    """Regression: the old readonly Role input looked editable but rejected
-    typing (users tried to type monitor/bank-a/bank-b/hacker). Each website
-    is locked to one role; the hacker tool has no login at all."""
+def test_dashboards_have_no_embedded_login_form_or_bl_mark():
+    """Dashboards are only served after sign-in (server-side gate), so they
+    carry no login form of their own; and no page uses the old unexplained
+    'BL' monogram."""
     client = TestClient(app)
-    for path in ("/bank-a", "/bank-b", "/monitor"):
-        page = client.get(path).text
+    assert '<div class="logo">BL</div>' not in client.get("/").text
+    for role, path in (("bank-a", "/bank-a"), ("bank-b", "/bank-b"),
+                       ("monitor", "/monitor")):
+        c = TestClient(app)
+        _hdr(c, role)
+        page = c.get(path).text
+        assert 'id="loginPin"' not in page and 'id="loginUser"' not in page, path
         assert 'id="loginId"' not in page, path
-        assert "locked to" in page, path
-        assert 'id="loginPin"' in page, path
-    hacker = client.get("/hacker").text
-    assert 'id="loginPin"' not in hacker
+        assert '<div class="logo">BL</div>' not in page, path
+        assert "locked to" not in page, path
 
 
 def test_expired_offer_is_swept_and_request_can_be_reissued():
@@ -339,25 +288,28 @@ def test_expired_offer_is_swept_and_request_can_be_reissued():
     assert statuses[reissued.json()["offer_id"]] == "pending"
 
 
-def test_security_dashboard_wired_to_backend_and_linked_from_monitor():
-    """The Security Testing & Attack Simulation page (/hacker) must call the
-    real attack/tamper backends, and the Monitor must link to it."""
+def test_no_internal_security_testing_anywhere_in_ui():
+    """Security testing is external only: no page links to or mentions an
+    in-app Hacker Lab / Tamper Lab / attack simulator."""
     client = TestClient(app)
-    h = client.get("/hacker").text
-    assert "Security Testing" in h and "Attack Simulation" in h
-    assert "Live network capture" in h
-    assert "/api/attack/" in h
-    assert "/api/tamper/" in h and "Tamper Lab" in h
-    for scenario in ("flip_ciphertext", "corrupt_signature", "tamper_header",
-                     "expired", "non_canonical_json", "replay"):
-        assert f"tamper('{scenario}')" in h
-    m = client.get("/monitor").text
-    assert 'href="/hacker"' in m
+    pages = [client.get("/").text]
+    for role, path in (("bank-a", "/bank-a"), ("bank-b", "/bank-b"),
+                       ("monitor", "/monitor")):
+        c = TestClient(app)
+        _hdr(c, role)
+        pages.append(c.get(path).text)
+    for page in pages:
+        assert 'href="/hacker"' not in page
+        assert "/hacker" not in page
+        assert "Hacker Lab" not in page and "Tamper Lab" not in page
+        assert "Attack Simulation" not in page
 
 
 def test_external_tester_activity_recorded_in_state():
-    """Public tester endpoints must record real source/activity for the
-    External Security Testing dashboard (no fabricated statistics)."""
+    """Only requests marked X-BankLink-Tester: 1 (the standalone External
+    Security Tester) are recorded as tester activity, with their real
+    source. Ordinary bank traffic is never labelled as tester activity,
+    and there are no in-app attack/tamper/capture endpoints to abuse."""
     client = TestClient(app)
     ha, hb = _hdr(client, "bank-a"), _hdr(client, "bank-b")
     req = client.post("/api/request", json={}, headers=ha).json()
@@ -366,36 +318,39 @@ def test_external_tester_activity_recorded_in_state():
     client.post("/api/transfer", json={
         "offer_id": offer["offer_id"], "document_text": json.dumps(DOC),
         "filename": "reconciliation.json"}, headers=ha)
-    # Before any tester call: zero recorded.
     st0 = client.get("/api/state", headers=ha).json()
     assert st0["external_testing"]["tester_requests"] == 0
-    # Real calls from this client are recorded with its source.
-    assert client.post("/api/attack/sniff").status_code == 200
-    assert client.post("/api/tamper/replay").status_code == 200
-    assert client.get("/api/network/capture").status_code == 200
+    TH = {"X-BankLink-Tester": "1"}
+    assert client.get("/api/probe", headers=TH).status_code == 200
+    assert client.get("/api/health", headers=TH).status_code == 200
+    # Unmarked bank traffic must not be recorded as tester activity.
+    assert client.post("/api/request", json={}, headers=ha).status_code == 200
     st = client.get("/api/state", headers=ha).json()
     ext = st["external_testing"]
-    assert ext["tester_requests"] == 3, ext
+    assert ext["tester_requests"] == 2, ext
     assert ext["tester_sources"], ext
     assert ext["tester_last_seen"]
     actions = {a["action"] for a in ext["tester_actions"]}
-    assert actions == {"attack:sniff", "tamper:replay", "network_capture"}
+    assert actions == {"GET /api/probe", "GET /api/health"}
 
 
 def test_monitor_has_external_security_testing_dashboard():
     client = TestClient(app)
+    _hdr(client, "monitor")
     m = client.get("/monitor").text
     for marker in ("External Security Testing", "extStatus", "extEvents",
                    "extResults", "extEvidence", "extReport",
                    "external_testing", "SPKI pinning"):
         assert marker in m, marker
+    assert "Hacker Lab" not in m and "Tamper Lab" not in m
 
 
-def test_bank_b_spki_pinning_valid_wrong_and_missing():
-    """Real SPKI pinning in the transfer path: directory publishes the
-    SHA-256 DER-SPKI pin of Bank B's ML-KEM key; the lab's wrong/missing
-    pins fail closed and the valid pin passes; a mismatched EXPECTED pin
-    makes the real create_transfer fail with spki_pin_mismatch."""
+def test_bank_b_spki_pinning_in_transfer_path():
+    """Real SPKI pinning in the transfer path: the directory publishes the
+    SHA-256 DER-SPKI pin of Bank B's ML-KEM key, and a mismatched EXPECTED
+    pin makes create_transfer fail closed with spki_pin_mismatch before
+    encrypting. (Wrong/missing-pin scenarios are exercised by the External
+    Security Tester at staging, not by any in-app lab.)"""
     import re
 
     from backend.crypto import spki_sha256_pin
@@ -408,24 +363,19 @@ def test_bank_b_spki_pinning_valid_wrong_and_missing():
     assert re.fullmatch(r"[0-9a-f]{64}", pin)
     assert pin == spki_sha256_pin(service.bank_b.mlkem_pub)
 
-    _run_flow(client)  # transfer exists for tamper lab
-    ok = client.post("/api/tamper/valid_spki_pin").json()
-    assert ok["blocked"] is False and ok["pin_valid"] is True
-    for scenario, code in (("wrong_spki_pin", "spki_pin_mismatch"),
-                           ("missing_spki_pin", "spki_pin_missing")):
-        res = client.post(f"/api/tamper/{scenario}").json()
-        assert res["blocked"] is True and res["code"] == code, res
-
-    # Real transfer path: corrupt the expected pin -> transfer rejected.
-    service.bank_b_mlkem_expected_pin = "00" * 32
-    req = client.post("/api/request", json={}, headers=ha).json()
-    offer = client.post("/api/offer", json={"request_id": req["request_id"]},
-                        headers=hb).json()
-    tr = client.post("/api/transfer", json={
-        "offer_id": offer["offer_id"], "document_text": json.dumps(DOC),
-        "filename": "reconciliation.json"}, headers=ha)
-    assert tr.status_code == 400, tr.text
-    assert tr.json()["detail"]["code"] == "spki_pin_mismatch"
+    saved = service.bank_b_mlkem_expected_pin
+    try:
+        service.bank_b_mlkem_expected_pin = "00" * 32
+        req = client.post("/api/request", json={}, headers=ha).json()
+        offer = client.post("/api/offer", json={"request_id": req["request_id"]},
+                            headers=hb).json()
+        tr = client.post("/api/transfer", json={
+            "offer_id": offer["offer_id"], "document_text": json.dumps(DOC),
+            "filename": "reconciliation.json"}, headers=ha)
+        assert tr.status_code == 400, tr.text
+        assert tr.json()["detail"]["code"] == "spki_pin_mismatch"
+    finally:
+        service.bank_b_mlkem_expected_pin = saved
 
 
 def test_expired_and_tampered_tokens_rejected():
@@ -518,17 +468,19 @@ def test_login_requires_correct_username_when_provided():
     assert bad_user2.status_code == 401
 
 
-def test_login_pages_have_editable_username_field():
+def test_signin_page_has_editable_username_and_pin():
+    """The sign-in page username is a normal editable field (prefilled with
+    the selected account's username, changeable per account); PIN is a
+    password field. Dashboards themselves have no login form (see the
+    sign-in-gating tests)."""
     client = TestClient(app)
-    for path, user in (("/bank-a", "bank-a"), ("/bank-b", "bank-b"),
-                       ("/monitor", "monitor")):
-        page = client.get(path).text
-        assert 'id="loginUser"' in page, path
-        assert f'value="{user}"' in page, path
-        assert 'id="loginUser" value="%s" readonly' % user not in page, path
-        assert 'id="loginPin"' in page, path  # PIN (asterisks) stays as-is
-    # Hacker tool still has no login at all.
-    assert 'id="loginUser"' not in client.get("/hacker").text
+    page = client.get("/").text
+    assert 'id="username"' in page and 'value="bank-a"' in page
+    assert 'readonly' not in page.split('id="username"')[1].split('>')[0]
+    assert 'id="pin"' in page
+    assert 'id="role"' in page
+    for role in ("bank-a", "bank-b", "monitor"):
+        assert f'value="{role}"' in page
 
 
 def test_username_typing_variants_accepted():
@@ -553,28 +505,25 @@ def test_username_typing_variants_accepted():
     assert bad.status_code == 401
 
 
-def test_chooser_page_no_login_form_dashboards_link_back():
-    """Workflow (owner-requested): the first page must NOT ask for login.
-    / and /login are a pure chooser (Bank A/Bank B/Monitor Open buttons, no
-    username/PIN form, no Sign-in button); signing in happens on the
-    dashboard itself, and each dashboard links back to the chooser."""
+def test_first_page_is_signin_not_a_dashboard_chooser():
+    """Workflow (owner-requested): the first page is the sign-in page —
+    pick your account, enter username + PIN, and you land only on that
+    account's dashboard. No dashboard content or 'Open' cards here."""
     client = TestClient(app)
     for path in ("/", "/login"):
         page = client.get(path).text
-        assert 'id="loginUser"' not in page and 'id="loginPin"' not in page
-        assert "Sign in</button>" not in page
-        for dash in ("/bank-a", "/bank-b", "/monitor"):
-            assert f'href="{dash}"' in page
-    for path in ("/bank-a", "/bank-b", "/monitor"):
-        page = client.get(path).text
-        assert 'href="/login"' in page, path
-        assert 'id="loginUser"' in page and 'id="loginPin"' in page, path
+        assert 'id="username"' in page and 'id="pin"' in page
+        assert "Sign in" in page
+        assert "Send a file to Bank B" not in page
+        assert "Files from Bank A" not in page
+        assert 'href="/bank-a"' not in page  # no open-dashboard cards
 
 
 def test_design_system_shared_css_and_sidebar():
-    """Redesign contract: one shared stylesheet (banking palette, no
-    decorative gradients), linked by every page, with a sidebar whose
-    entries follow the real routes and mark the current page."""
+    """Design contract: one shared stylesheet (banking palette, no
+    decorative gradients) linked by the sign-in page and every dashboard;
+    dashboard sidebars list only Monitor/Bank A/Bank B, mark the current
+    page, and contain no links to removed internal labs."""
     client = TestClient(app)
     css = client.get("/assets/app.css")
     assert css.status_code == 200
@@ -583,12 +532,83 @@ def test_design_system_shared_css_and_sidebar():
                   "#DCE2E7", "prefers-reduced-motion"):
         assert token in body, token
     assert "linear-gradient" not in body and "radial-gradient" not in body
-    for path in ("/", "/bank-a", "/bank-b", "/monitor", "/hacker"):
-        page = client.get(path).text
+    landing = client.get("/").text
+    assert 'href="/assets/app.css"' in landing
+    assert "linear-gradient" not in landing and "radial-gradient" not in landing
+    for role, path in (("bank-a", "/bank-a"), ("bank-b", "/bank-b"),
+                       ("monitor", "/monitor")):
+        c = TestClient(app)
+        _hdr(c, role)
+        page = c.get(path).text
         assert 'href="/assets/app.css"' in page, path
         assert "linear-gradient" not in page and "radial-gradient" not in page, path
-        for link in ('href="/monitor"', 'href="/bank-a"', 'href="/bank-b"',
-                     'href="/hacker"', 'href="/hacker#hackerLab"',
-                     'href="/hacker#tamperLab"'):
+        for link in ('href="/monitor"', 'href="/bank-a"', 'href="/bank-b"'):
             assert link in page, (path, link)
+        assert "/hacker" not in page, path
         assert 'class="active"' in page, path
+
+
+def test_status_badge_says_server_connected_not_live_peer():
+    """Regression (owner report): the badge read 'LIVE — connected' after
+    any successful server poll, implying the other bank was online when
+    only this browser had opened its own dashboard. The badge must say it
+    is the SERVER connection, nothing more."""
+    client = TestClient(app)
+    pages = [client.get("/").text]
+    for role, path in (("bank-a", "/bank-a"), ("bank-b", "/bank-b"),
+                       ("monitor", "/monitor")):
+        c = TestClient(app)
+        _hdr(c, role)
+        pages.append(c.get(path).text)
+    for page in pages:
+        assert "LIVE — connected" not in page
+        assert "Reconnecting…" not in page
+    for page in pages[1:]:
+        assert "Server connected" in page
+        assert "Connecting to server…" in page
+        assert "Server unreachable — retrying…" in page
+
+
+def test_signin_page_identifies_as_demo_and_loads_nothing_external():
+    """Chrome Safe Browsing flagged the deployment as deceptive (a PIN form
+    on a shared *.vercel.app subdomain looks phishing-shaped to Google's
+    classifier). The sign-in page must therefore identify itself clearly
+    as a synthetic demonstration, warn against real credentials, carry a
+    real favicon — and no page may ever load third-party resources."""
+    import re
+
+    client = TestClient(app)
+    landing = client.get("/").text
+    assert "Demonstration system — synthetic data only" in landing
+    assert "Never enter a real password, PIN, or card number" in landing
+    assert 'rel="icon"' in landing
+    assert "BankLink-PQ (demonstration system)" in landing
+    pages = [landing]
+    for role, path in (("bank-a", "/bank-a"), ("bank-b", "/bank-b"),
+                       ("monitor", "/monitor")):
+        c = TestClient(app)
+        _hdr(c, role)
+        pages.append(c.get(path).text)
+    for page in pages:
+        # No third-party loads ever; plain anchor links (e.g. to the
+        # project's own public source repo) are fine and prove provenance.
+        assert not re.search(r'<script[^>]+src\s*=\s*"https?://', page)
+        assert not re.search(r'<link[^>]+href\s*=\s*"https?://', page)
+        assert not re.search(r'<img[^>]+src\s*=\s*"https?://', page)
+        assert not re.search(r'<iframe', page)
+
+
+def test_signin_page_carries_provenance_signals():
+    """Anti-impersonation provenance (Safe Browsing false-positive
+    mitigation): the sign-in page must carry structured identity data, an
+    explicit not-a-real-bank statement, a Demo PIN label, and a link to
+    the public source repo; /.well-known/security.txt must be served."""
+    client = TestClient(app)
+    landing = client.get("/").text
+    assert 'application/ld+json' in landing
+    assert 'github.com/syntrix919/BankLink_PQ__' in landing
+    assert 'not affiliated with any real bank' in landing
+    assert '<label for="pin">Demo PIN</label>' in landing
+    sec = client.get("/.well-known/security.txt")
+    assert sec.status_code == 200
+    assert "BankLink-PQ" in sec.text and "Expires:" in sec.text
