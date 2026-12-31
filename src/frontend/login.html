@@ -1,96 +1,47 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in — BankLink-PQ (demonstration system)</title>
-<meta name="description" content="BankLink-PQ demonstration sign-in. Synthetic demo data only — never enter real credentials.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23193B52'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='30' font-weight='bold' fill='white' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
-<script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebSite","name":"BankLink-PQ","description":"Student demonstration prototype of post-quantum secure file transfer between two simulated banks. Synthetic data only; not affiliated with any real bank.","sameAs":["https://github.com/syntrix919/BankLink_PQ__"]}
-</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BankLink-PQ — One Page for All Dashboards</title>
 <link rel="stylesheet" href="/assets/app.css">
 <style>
-  .signin-wrap{max-width:430px;margin:8vh auto 40px;padding:0 16px}
-  .wordmark{text-align:center;margin-bottom:22px}
-  .wordmark .name{font-size:26px;font-weight:750;color:var(--brand);letter-spacing:-.01em}
-  .wordmark .tagline{color:var(--secondary);font-size:13.5px;margin-top:4px}
-  .signin-card{padding:26px 26px 20px}
-  .signin-card h1{font-size:20px;margin:0 0 4px}
-  .signin-card .sub{color:var(--secondary);font-size:13.5px;margin:0 0 16px}
-  .signin-card .btn{width:100%;margin-top:16px;padding:11px 16px}
-  .signin-note{color:var(--secondary);font-size:12.5px;text-align:center;margin-top:16px;line-height:1.5}
+  .logo{margin:0 auto}
+  .sub{text-align:center;color:var(--secondary);margin:0 0 8px}
+  .dash{display:flex;align-items:center;gap:14px;background:#FAFBFC;border:1px solid var(--border);border-radius:10px;padding:16px;margin-top:12px}
+  .dash .ic{font-size:16px;font-weight:700;width:48px;height:48px;border-radius:9px;background:#fff;border:1.5px solid var(--input-border);color:var(--brand);display:flex;align-items:center;justify-content:center;flex:none}
+  .dash b{font-size:15.5px}
+  .dash p{margin:2px 0 0;color:var(--secondary);font-size:13px}
+  .dash .btn{margin-left:auto}
 </style>
 </head>
 <body>
-<div class="signin-wrap">
-  <div class="wordmark">
-    <div class="name">BankLink-PQ</div>
-    <div class="tagline">Post-quantum secure file transfer between banks</div>
-    <div class="tagline" style="font-size:12px;margin-top:2px">Student demonstration prototype — not affiliated with any real bank</div>
+<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/" class="active">All dashboards</a><a href="/monitor">Monitor</a><a href="/bank-a">Bank A — Sender</a><a href="/bank-b">Bank B — Receiver</a><a href="/hacker">Security Testing</a><a href="/hacker#hackerLab">Hacker Lab</a><a href="/hacker#tamperLab">Tamper Lab</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
+
+<div class="wrap">
+  <div class="logo">BL</div>
+  <h1>BankLink-PQ</h1>
+  <p class="sub">One page for all dashboards — pick one, then sign in there</p>
+
+  <div class="card">
+    <div class="dash"><div class="ic">A</div><div><b>Bank A</b> <span class="tag" id="tag-bank-a">sender</span><p>Sign in as bank-a, then send the signed request and the encrypted file.</p></div><a class="btn" href="/bank-a">Open</a></div>
+    <div class="dash"><div class="ic">B</div><div><b>Bank B</b> <span class="tag" id="tag-bank-b">receiver</span><p>Sign in as bank-b, verify requests, issue offers, receive files.</p></div><a class="btn green" href="/bank-b">Open</a></div>
+    <div class="dash"><div class="ic">M</div><div><b>Security Monitor</b> <span class="tag" id="tag-monitor">judge screen</span><p>Sign in as monitor, watch transfers and recorded security events.</p></div><a class="btn grey" href="/monitor">Open</a></div>
+    <p class="hint" style="text-align:center;margin-top:16px">No login on this page. Click <b>Open</b>, and the dashboard asks for its username + PIN — enter them there and you're in.</p>
   </div>
 
-  <section class="card signin-card" aria-labelledby="signinTitle">
-    <h1 id="signinTitle">Sign in</h1>
-    <p class="sub">Choose your account, then enter its username and PIN. You will only ever reach that account's own dashboard.</p>
-    <p style="background:var(--warning-bg);border:1px solid var(--warning-border);color:#7A5410;border-radius:8px;padding:10px 14px;font-size:13px;line-height:1.5;margin:0 0 16px"><b>Demonstration system — synthetic data only.</b> This is a student/demo prototype, not a real bank. <b>Never enter a real password, PIN, or card number here.</b></p>
-
-    <form id="loginForm" novalidate>
-      <label for="role">Account</label>
-      <select id="role" name="role">
-        <option value="bank-a">Bank A — Sender</option>
-        <option value="bank-b">Bank B — Receiver</option>
-        <option value="monitor">Security Monitor</option>
-      </select>
-
-      <label for="username">Username</label>
-      <input type="text" id="username" name="username" value="bank-a" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username">
-
-      <label for="pin">Demo PIN</label>
-      <input type="password" id="pin" name="pin" inputmode="numeric" autocomplete="current-password" placeholder="Enter PIN">
-
-      <p id="loginError" class="result err" role="alert" style="display:none;margin-top:14px"></p>
-
-      <button type="submit" class="btn green" id="loginBtn">Sign in</button>
-    </form>
-
-    <p class="signin-note">Synthetic demonstration environment — no real banking connections or customer data.<br>Security testing of this deployment is external only, using the standalone External Security Tester.<br>
-    Open-source demonstration project — source code: <a href="https://github.com/syntrix919/BankLink_PQ__" rel="noopener">github.com/syntrix919/BankLink_PQ__</a></p>
-  </section>
+  <footer>BankLink-PQ · Synthetic demo data only</footer>
 </div>
 
 <script>
-const HOME={'bank-a':'/bank-a','bank-b':'/bank-b','monitor':'/monitor'};
-const DEFAULT_USER={'bank-a':'bank-a','bank-b':'bank-b','monitor':'monitor'};
-const roleSel=document.getElementById('role');
-const userEl=document.getElementById('username');
-const pinEl=document.getElementById('pin');
-const errEl=document.getElementById('loginError');
-roleSel.addEventListener('change',()=>{ userEl.value=DEFAULT_USER[roleSel.value]||''; pinEl.focus(); });
-async function goIfSignedIn(){
-  try{
-    const r=await fetch('/api/session',{credentials:'same-origin'});
-    if(r.ok){ const d=await r.json(); location.href=HOME[d.role]||'/'; }
-  }catch(e){}
-}
-document.getElementById('loginForm').addEventListener('submit',async (ev)=>{
-  ev.preventDefault();
-  errEl.style.display='none'; errEl.textContent='';
-  const role=roleSel.value;
-  try{
-    const res=await fetch('/api/login',{method:'POST',credentials:'same-origin',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({role:role,username:userEl.value.trim(),pin:pinEl.value.trim()})});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok) throw new Error((data.detail&&data.detail.message)||'Sign-in failed');
-    location.href=HOME[role]||'/';
-  }catch(e){
-    errEl.textContent='Sign-in failed: '+e.message;
-    errEl.style.display='block';
-    pinEl.value=''; pinEl.focus();
+function stored(role){ try{return localStorage.getItem('bl_token_'+role);}catch(e){return null;} }
+const LABELS={'bank-a':'sender','bank-b':'receiver','monitor':'judge screen'};
+['bank-a','bank-b','monitor'].forEach(r=>{
+  if(stored(r)){
+    const t=document.getElementById('tag-'+r);
+    t.textContent=LABELS[r]+' · signed in ✓'; t.className='tag ok';
   }
 });
-goIfSignedIn();
 </script>
 </body>
 </html>

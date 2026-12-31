@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bank A — BankLink-PQ Sender</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23193B52'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='30' font-weight='bold' fill='white' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="/assets/app.css">
 <style>
   .filebox{border:1.5px dashed var(--input-border);border-radius:10px;padding:16px;background:#FAFBFC}
@@ -14,19 +13,36 @@
 </style>
 </head>
 <body>
-<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/monitor">Monitor</a><a href="/bank-a" class="active">Bank A — Sender</a><a href="/bank-b">Bank B — Receiver</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
+<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/">All dashboards</a><a href="/monitor">Monitor</a><a href="/bank-a" class="active">Bank A — Sender</a><a href="/bank-b">Bank B — Receiver</a><a href="/hacker">Security Testing</a><a href="/hacker#hackerLab">Hacker Lab</a><a href="/hacker#tamperLab">Tamper Lab</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
 
+
+<div id="loginOverlay" class="login-overlay" style="display:none">
+  <div class="login-card">
+    <div class="login-brand">BankLink-PQ · Secure Console</div>
+    <div class="login-logo" style="margin-top:14px">BL</div>
+    <h2>Bank A Login</h2>
+    <p class="sub">Sign in as bank-a to continue</p>
+    <p class="hint" style="margin-top:14px;text-align:center">This website is locked to <b>Bank A</b> — PIN only, sign in with the username below and your PIN. <a href="/login" style="color:#7dd3fc">One login page for all dashboards →</a></p>
+    <label for="loginUser">Username</label>
+    <input type="text" id="loginUser" value="bank-a" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" onkeydown="if(event.key==='Enter')doLogin()">
+    <label for="loginPin">PIN</label>
+    <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
+    <p id="loginError" style="color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px"></p>
+    <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">Sign in</button>
+    <p class="hint" style="margin-top:12px;text-align:center">You stay signed in on this laptop until you log out.</p>
+  </div>
+</div>
 
 <header class="topbar">
   <div class="topbar-in">
     <div class="brand">
-      
+      <div class="logo">BL</div>
       <div>
         <h1>Bank A</h1>
         <p>Sender — send reconciliation files to Bank B</p>
       </div>
     </div>
-    <span class="pill live" id="liveBadge" style="margin-left:auto" title="Connection to the BankLink-PQ server only — it does not mean the other bank is online"><span class="dot"></span>Connecting to server…</span>
+    <span class="pill live" id="liveBadge" style="margin-left:auto"><span class="dot"></span>Connecting…</span>
     <button class="btn grey small" onclick="logout()">↩ Logout</button>
   </div>
 </header>
@@ -63,6 +79,7 @@
 <footer>Bank A console · Synthetic demo data only</footer>
 
 <script>
+const ROLE='bank-a';
 const DEFAULT_DOC = {
   "document_type": "reconciliation_json",
   "statement_date": "2026-12-30",
@@ -79,9 +96,41 @@ document.getElementById('doc').value = JSON.stringify(DEFAULT_DOC, null, 2);
 let currentFilename = 'reconciliation.json';
 let lastState = null;
 
-function logout(){
-  fetch('/api/logout',{method:'POST',credentials:'same-origin'}).finally(()=>{ location.href='/'; });
+let _memToken=null;
+function _store(k,v){ _memToken=v; try{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){} }
+function _read(k){ if(_memToken) return _memToken; try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function _token(){ return _read('bl_token_'+ROLE); }
+function applyLoginGate(){
+  const ov=document.getElementById('loginOverlay');
+  if(_token()){ ov.style.display='none'; return; }
+  if(ov.style.display==='flex') return; /* already showing: never wipe the PIN being typed */
+  document.getElementById('loginPin').value='';
+  document.getElementById('loginError').textContent='';
+  ov.style.display='flex';
+  setTimeout(()=>document.getElementById('loginPin').focus(),60);
 }
+async function doLogin(){
+  const username=document.getElementById('loginUser').value.trim();
+  const pin=document.getElementById('loginPin').value.trim();
+  const err=document.getElementById('loginError');
+  try{
+    const res=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({role:ROLE,username,pin})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error((data.detail&&data.detail.message)||'Login failed');
+    _store('bl_token_'+ROLE, data.token);
+    document.getElementById('loginOverlay').style.display='none';
+    showResult('ok','Signed in as <b>Bank A (bank-a)</b> — sender.');
+    await refresh();
+  }catch(e){ err.textContent='❌ '+e.message; }
+}
+function logout(){
+  const t=_token();
+  if(t) fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json','X-Session-Token':t}}).catch(()=>{});
+  _store('bl_token_'+ROLE,null);
+  applyLoginGate();
+}
+applyLoginGate();
 
 document.getElementById('fileInput').addEventListener('change', async (e)=>{
   const f=e.target.files[0]; if(!f) return;
@@ -102,9 +151,10 @@ function errText(e){
 }
 async function api(path, opts={}){
   const headers={'Content-Type':'application/json'};
-    const r=await fetch(path,{credentials:'same-origin',headers,...opts});
+  const t=_token(); if(t) headers['X-Session-Token']=t;
+  const r=await fetch(path,{headers,...opts});
   const data=await r.json().catch(()=>({}));
-  if(r.status===401){ location.href='/'; }
+  if(r.status===401){ _store('bl_token_'+ROLE,null); applyLoginGate(); }
   if(!r.ok){ const err=new Error(r.statusText); err.data=data; throw err; }
   return data;
 }
@@ -147,11 +197,12 @@ function render(state){
   ).join(''):'<div class="empty">Nothing sent yet.</div>';
 }
 async function refresh(){
+  if(!_token()){ applyLoginGate(); return; }
   try{
     render(await api('/api/state'));
-    document.getElementById('liveBadge').innerHTML='<span class="dot"></span>Server connected';
+    document.getElementById('liveBadge').innerHTML='<span class="dot"></span>LIVE — connected';
   }catch(e){
-    document.getElementById('liveBadge').innerHTML='<span class="dot off"></span>Server unreachable — retrying…';
+    document.getElementById('liveBadge').innerHTML='<span class="dot off"></span>Reconnecting…';
   }
 }
 refresh();

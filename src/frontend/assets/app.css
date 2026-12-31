@@ -99,6 +99,12 @@ input:focus,textarea:focus,select:focus{border-color:var(--brand2);outline:none;
 .tag.new{color:var(--warning);border-color:var(--warning-border);background:var(--warning-bg)}
 
 /* ---------- login overlay ---------- */
+.login-overlay{position:fixed;inset:0;background:rgba(24,35,45,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:18px}
+.login-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px;width:100%;max-width:380px;box-shadow:0 8px 28px rgba(24,35,45,.18)}
+.login-logo{width:48px;height:48px;border-radius:9px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;margin:0 auto 12px}
+.login-brand{text-align:center}
+.login-card h2{font-size:19px;text-align:center}
+.login-card .sub{color:var(--secondary);font-size:13px;text-align:center;margin:4px 0 6px}
 
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important;scroll-behavior:auto !important}

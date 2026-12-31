@@ -27,7 +27,7 @@ Source of truth: `src/backend/main.py` (`ROLE_PINS`, `ROLE_USERNAMES`).
 - **No separate Security Dashboard login.** The "External Security Testing"
   evidence section lives **inside the Monitor page** — you view it after
   logging in as `monitor`.
-- **No hacker/attacker bank account and no in-app lab.** There is no Security Testing page (`/hacker`)
+- **No hacker/attacker bank account.** The Security Testing page (`/hacker`)
   has **no login at all** (by design — an external attacker has no account).
   Attacks from outside arrive as unauthenticated or wrongly-authenticated
   API requests, which is exactly how a real external attacker appears.
@@ -132,12 +132,12 @@ F: final assessment. Audit file evidence: `grep <ip> staging/logs/audit.jsonl`.
 | 3 | Unauthorized API access (`missing_authentication`) | State without token | `401` | Tester; Monitor B/C | 401 |
 | 4 | Invalid authentication (`invalid_authentication`) | Wrong PIN | `401` | Tester; Monitor B | 401 |
 | 5 | Invalid sender identity (`unauthorized_sender_role`) | Bank B token tries to send a REQUEST | `403` | Tester; Monitor B | 403 (role matrix) |
-| 6 | Modified transaction payload | Tampered ciphertext/header in a captured envelope | Unit test `test_receiver_pipeline_rejects_tampered_envelopes` — real receiver rejects with `bad_signature`; at staging, replay the tampering through the receiver pipeline via the External Tester | Rejected at ML-DSA-87 verify |
-| 7 | Invalid digital signature | Garbage/untrusted-key signature on envelope | Same unit test: `bad_signature` (untrusted-key signatures rejected at ML-DSA-87 verify) | pytest output; Monitor security events | Rejected |
+| 6 | Modified transaction payload | Tampered ciphertext/header in a captured envelope | Execute in-app: open `/hacker` after a transfer → Tamper Lab **Modified payload / Tampered header** buttons (SIMULATION), or unit test `test_receiver_pipeline_rejects_tampered_envelopes` — real receiver rejects with `bad_signature` | Hacker page result + Monitor TAMPER LAB event; pytest output | Rejected at ML-DSA-87 verify |
+| 7 | Invalid digital signature | Garbage/untrusted-key signature on envelope | Tamper Lab **Invalid signature / Untrusted key** buttons, or same unit test: `bad_signature` | Hacker page + Monitor; pytest output | Rejected |
 | 8 | Replayed transaction (`duplicate_transaction_offer_reuse`) | Reuse the one-time OFFER to send twice | 2nd send `400 offer_used` | Tester; Monitor C | 400 offer_used |
 | 9 | Duplicate transaction | Same as #8 (duplicate submission) | `400 offer_used` | Tester; Monitor C | 400 |
 | 10 | Incorrect Bank B public-key pin (`bank_b_spki_pin_published` + optional misprovision demo) | Server publishes Bank B ML-KEM SPKI pin (SHA-256 DER, 64 hex); a mismatched expected pin fails transfers closed | Pin present; with env pin deliberately wrong (`BANKLINK_EXPECTED_BANK_B_MLKEM_SPKI_PIN=00…00`, restart staging) a transfer is rejected `400 spki_pin_mismatch` and logged — then remove the env var and restart | Tester; Monitor B/F (SPKI row) | Pin published **and** mismatch rejected/recorded |
-| 11 | Corrupted encrypted message | Flipped ciphertext byte, re-signed in lab test | Unit test: `decrypt_failed` (AES-GCM tag rejects re-signed corruption) | pytest output; Monitor security events | Rejected at AES-GCM |
+| 11 | Corrupted encrypted message | Flipped ciphertext byte, re-signed in lab test | Tamper Lab **GCM tag** button (re-signed corruption), or unit test: `decrypt_failed` (AES-GCM tag) | Hacker page: component=AES-256-GCM; Monitor TAMPER LAB event | Rejected at AES-GCM |
 | 12 | Invalid session (`tampered/expired_session_token`, `malformed_session_token`) | Bit-flipped / expired / malformed token | `401` | Tester; Monitor B | 401 |
 | 13 | Unauthorized receiver access (`unauthorized_receiver_role`) | Monitor token tries to issue an OFFER; bank-a token likewise (manual curl) | `403` | Tester; Monitor B | 403 |
 | 14 | Network & HTTPS (`tls_server_identity`, `health_endpoint`, `crypto_probe`) | Real TLS handshake + cert identity for the staging host; app health; exact PQ profile | Valid cert for host, TLS 1.3 via nginx; health 200 | Tester console (cipher/version); `curl -I https://<host>` for headers | Cert valid for host; no 5xx leak |
