@@ -4,7 +4,7 @@ Separate websites, one per role — each page contains only its own UI:
   GET  /bank-a   Bank A sender      (username bank-a, PIN 1111)
   GET  /bank-b   Bank B receiver    (username bank-b, PIN 2222)
   GET  /monitor  Security Monitor   (username monitor, PIN 7777, judge screen)
-  GET  /         Security Monitor   (same file as /monitor)
+  GET  /  + /login  ONE unified login page -> choose Bank A / Bank B / Monitor
 
 There is no in-built hacking/simulation system: security testing is done
 genuinely from outside by the standalone External Security Tester
@@ -86,6 +86,16 @@ ROLE_USERNAMES = {
     "bank-b": _required_env("BANKLINK_BANK_B_USERNAME") or "bank-b",
     "monitor": _required_env("BANKLINK_MONITOR_USERNAME") or "monitor",
 }
+
+
+def _normalize_username(value: str) -> str:
+    """Forgive typing variants: 'Bank A', 'bank_a', 'BANK-A', ' bank-a ' all
+    mean the same account. Canonical form: lowercase, spaces/underscores
+    become hyphens, repeated hyphens collapsed, trimmed."""
+    out = value.strip().lower().replace("_", "-").replace(" ", "-")
+    while "--" in out:
+        out = out.replace("--", "-")
+    return out.strip("-")
 # Long-lived tokens persisted browser-side (localStorage): signing in once
 # keeps the laptop signed in for the whole demo day — no surprise logouts.
 SESSION_TTL_SECONDS = 12 * 3600
@@ -228,6 +238,11 @@ def _page(filename: str) -> str:
 
 
 @app.get("/", response_class=HTMLResponse)
+@app.get("/login", response_class=HTMLResponse)
+def login_page() -> str:
+    return _page("login.html")
+
+
 @app.get("/monitor", response_class=HTMLResponse)
 def monitor_page() -> str:
     return _page("monitor.html")
@@ -267,14 +282,16 @@ async def login(request: Request) -> dict:
     # backward compatibility, but a wrong username is rejected like a wrong PIN.)
     user_ok = username is None or (isinstance(username, str)
                                    and expected_user is not None
-                                   and hmac.compare_digest(username, expected_user))
+                                   and hmac.compare_digest(
+                                       _normalize_username(username),
+                                       _normalize_username(expected_user)))
     if expected is None or not user_ok or not isinstance(pin, str) or not hmac.compare_digest(pin, expected):
         failures.append(now)
         service.security_event("Failed login attempt",
                                f"Role '{role}' from {ip} — invalid credentials",
                                source=ip, auth_result="FAILURE")
         raise HTTPException(status_code=401,
-                            detail={"code": "invalid_pin", "message": "Invalid role or PIN"})
+                            detail={"code": "invalid_pin", "message": "Invalid username, role or PIN"})
     LOGIN_FAILURES.pop(ip, None)
     token = _issue_token(role)
     service.security_event("Login successful", f"Role '{role}' logged in from {ip}",

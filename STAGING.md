@@ -1,5 +1,7 @@
 # BankLink-PQ — Authorized External Penetration Testing (Staging)
 
+> **Start here for demo day:** `EXTERNAL_TESTING_GUIDE.md` (credentials, setup, numbered tests, judge script).
+
 Status: **capability prepared, external assessment NOT yet performed.**
 This runbook lets the team stand up an isolated staging copy of BankLink-PQ
 on infrastructure the team controls, so an authorized tester on a separate
@@ -94,7 +96,7 @@ server-side with the tester's real source IP and appears in the Monitor
 1. Bank A sends a legitimate request (`/bank-a`, PIN login).
 2. Bank B verifies + issues the offer (`/bank-b`).
 3. Bank A sends the encrypted file; receipt returns.
-4. Monitor (`/`) shows the transfer streaming in live.
+4. Monitor (`/monitor`) shows the transfer streaming in live.
 5. **EXTERNAL:** the authorized tester, from a separate
    network, runs the §4 programme against the staging URL; the Monitor
    “External Security Testing” section records each request with its real

@@ -67,12 +67,11 @@
     <div class="login-logo" style="margin-top:14px">🏦</div>
     <h2>Bank A Login</h2>
     <p class="sub">Sign in as bank-a to continue</p>
-    <p class="hint" style="margin-top:14px;text-align:center">This website is locked to <b>Bank A</b> — PIN only, sign in with the username below and your PIN.</p>
+    <p class="hint" style="margin-top:14px;text-align:center">This website is locked to <b>Bank A</b> — PIN only, sign in with the username below and your PIN. <a href="/login" style="color:#7dd3fc">One login page for all dashboards →</a></p>
     <label for="loginUser">Username</label>
     <input type="text" id="loginUser" value="bank-a" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" onkeydown="if(event.key==='Enter')doLogin()">
     <label for="loginPin">PIN</label>
     <input type="password" id="loginPin" inputmode="numeric" placeholder="Enter PIN" onkeydown="if(event.key==='Enter')doLogin()">
-    <p class="hint" style="margin-top:8px">Demo PIN: 1111</p>
     <p id="loginError" style="color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px"></p>
     <button class="btn green" style="width:100%;margin-top:6px" onclick="doLogin()">🔐 Sign in</button>
     <p class="hint" style="margin-top:12px;text-align:center">You stay signed in on this laptop until you log out.</p>
