@@ -546,3 +546,24 @@ def test_design_system_shared_css_and_sidebar():
             assert link in page, (path, link)
         assert "/hacker" not in page, path
         assert 'class="active"' in page, path
+
+
+def test_status_badge_says_server_connected_not_live_peer():
+    """Regression (owner report): the badge read 'LIVE — connected' after
+    any successful server poll, implying the other bank was online when
+    only this browser had opened its own dashboard. The badge must say it
+    is the SERVER connection, nothing more."""
+    client = TestClient(app)
+    pages = [client.get("/").text]
+    for role, path in (("bank-a", "/bank-a"), ("bank-b", "/bank-b"),
+                       ("monitor", "/monitor")):
+        c = TestClient(app)
+        _hdr(c, role)
+        pages.append(c.get(path).text)
+    for page in pages:
+        assert "LIVE — connected" not in page
+        assert "Reconnecting…" not in page
+    for page in pages[1:]:
+        assert "Server connected" in page
+        assert "Connecting to server…" in page
+        assert "Server unreachable — retrying…" in page

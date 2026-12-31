@@ -25,7 +25,7 @@
         <p>Sender — send reconciliation files to Bank B</p>
       </div>
     </div>
-    <span class="pill live" id="liveBadge" style="margin-left:auto"><span class="dot"></span>Connecting…</span>
+    <span class="pill live" id="liveBadge" style="margin-left:auto" title="Connection to the BankLink-PQ server only — it does not mean the other bank is online"><span class="dot"></span>Connecting to server…</span>
     <button class="btn grey small" onclick="logout()">↩ Logout</button>
   </div>
 </header>
@@ -148,9 +148,9 @@ function render(state){
 async function refresh(){
   try{
     render(await api('/api/state'));
-    document.getElementById('liveBadge').innerHTML='<span class="dot"></span>LIVE — connected';
+    document.getElementById('liveBadge').innerHTML='<span class="dot"></span>Server connected';
   }catch(e){
-    document.getElementById('liveBadge').innerHTML='<span class="dot off"></span>Reconnecting…';
+    document.getElementById('liveBadge').innerHTML='<span class="dot off"></span>Server unreachable — retrying…';
   }
 }
 refresh();
