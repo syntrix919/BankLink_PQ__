@@ -247,10 +247,10 @@ def test_separate_websites_each_contain_only_their_own_ui():
     assert "verdictBanner" not in home and "attackLog" not in home
     assert "Paste your file content here" not in home
     assert "Hacker Attack Simulator" not in home
-    # ONE unified login page at / and /login, linking to all dashboards
+    # Dashboard chooser page at / and /login: links only, NO login form there
     for lp in (client.get("/").text, client.get("/login").text):
-        assert 'id="loginUser"' in lp and 'id="loginPin"' in lp
         assert 'href="/bank-a"' in lp and 'href="/bank-b"' in lp and 'href="/monitor"' in lp
+        assert 'id="loginPin"' not in lp and 'id="loginUser"' not in lp
     # No in-built hacking system anymore: /hacker and /attack are gone (404).
     for path in ("/hacker", "/attack"):
         assert client.get(path).status_code == 404, path
@@ -511,20 +511,19 @@ def test_username_typing_variants_accepted():
     assert bad.status_code == 401
 
 
-def test_one_unified_login_page_for_all_dashboards():
-    """One login page at / and /login: username+PIN, derives the role from
-    the username, stores the token under that role, and links to all three
-    dashboards. Each dashboard links back to /login."""
+def test_chooser_page_no_login_form_dashboards_link_back():
+    """Workflow (owner-requested): the first page must NOT ask for login.
+    / and /login are a pure chooser (Bank A/Bank B/Monitor Open buttons, no
+    username/PIN form, no Sign-in button); signing in happens on the
+    dashboard itself, and each dashboard links back to the chooser."""
     client = TestClient(app)
     for path in ("/", "/login"):
         page = client.get(path).text
-        assert 'id="loginUser"' in page and 'id="loginPin"' in page
-        assert "bl_token_" in page and "doLogin" in page
+        assert 'id="loginUser"' not in page and 'id="loginPin"' not in page
+        assert "Sign in</button>" not in page
         for dash in ("/bank-a", "/bank-b", "/monitor"):
             assert f'href="{dash}"' in page
     for path in ("/bank-a", "/bank-b", "/monitor"):
-        assert 'href="/login"' in client.get(path).text, path
-    # Login API accepts the role derived from a typed username variant.
-    res = client.post("/api/login", json={"role": "bank-a",
-                                          "username": "Bank A", "pin": "1111"})
-    assert res.status_code == 200 and res.json()["token"]
+        page = client.get(path).text
+        assert 'href="/login"' in page, path
+        assert 'id="loginUser"' in page and 'id="loginPin"' in page, path
