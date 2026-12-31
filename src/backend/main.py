@@ -1,22 +1,23 @@
-"""BankLink-PQ FastAPI app: serves the four dashboards and the API.
+"""BankLink-PQ FastAPI app: serves the three dashboards and the API.
 
 Separate websites, one per role — each page contains only its own UI:
-  GET  /bank-a   Bank A sender      (login PIN 1111)
-  GET  /bank-b   Bank B receiver    (login PIN 2222)
-  GET  /monitor  Security Monitor   (login PIN 7777, judge screen)
+  GET  /bank-a   Bank A sender      (username bank-a, PIN 1111)
+  GET  /bank-b   Bank B receiver    (username bank-b, PIN 2222)
+  GET  /monitor  Security Monitor   (username monitor, PIN 7777, judge screen)
   GET  /         Security Monitor   (same file as /monitor)
-  GET  /hacker   Attacker tool      (NO login — external attacker, like a
-  GET  /attack   alias of /hacker   real network adversary with no account)
+
+There is no in-built hacking/simulation system: security testing is done
+genuinely from outside by the standalone External Security Tester
+(external_tester/), which marks its requests with X-BankLink-Tester: 1 so
+the server records them with their real source IP for the Monitor.
 
 Security model (demo-grade, server-enforced):
-  - POST /api/login {role, pin} -> expiring bearer token (X-Session-Token).
-    PINs come from env (BANKLINK_BANK_A_PIN etc.) with demo defaults.
+  - POST /api/login {role, username, pin} -> expiring bearer token
+    (X-Session-Token). PINs/usernames come from env with demo defaults
+    (refused in staging/production strict mode — see BANKLINK_ENV).
   - Role authorization: bank-a only REQUEST/TRANSFER, bank-b only OFFER,
-    monitor only RESET; STATE needs any token. Attack endpoints are
-    unauthenticated BY DESIGN (external attacker simulation) but
-    rate-limited and audit-logged; they can only act on wire copies.
+    monitor only RESET; STATE needs any token.
   - Login rate limit: 5 failed attempts / IP / minute -> 429.
-    Attack/capture endpoints: per-IP rate limits -> 429.
   - Security headers on every response; 1 MB request-body limit;
     Cache-Control: no-store on API responses; generic 500s (no stack leaks).
 
@@ -30,9 +31,6 @@ API
   POST /api/request           bank-a
   POST /api/offer             bank-b
   POST /api/transfer          bank-a
-  GET  /api/network/capture   public, rate-limited (attacker tool feed)
-  POST /api/attack/{scenario} public, rate-limited (external attacker sim)
-  POST /api/tamper/{scenario} public, rate-limited (external attacker sim)
   POST /api/reset             monitor
 """
 
@@ -188,6 +186,14 @@ async def security_middleware(request: Request, call_next):
         return JSONResponse(status_code=413,
                             content={"detail": {"code": "payload_too_large",
                                                 "message": "Request body too large"}})
+    if request.headers.get("x-banklink-tester") == "1":
+        # The standalone External Security Tester marks its genuine requests
+        # with this header; record source IP + operation for the Monitor
+        # External Security Testing dashboard. Unmarked bank traffic is
+        # never labelled as tester activity.
+        service.note_tester_activity(
+            request.client.host if request.client else "unknown",
+            f"{request.method} {request.url.path}")
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -235,12 +241,6 @@ def bank_a_page() -> str:
 @app.get("/bank-b", response_class=HTMLResponse)
 def bank_b_page() -> str:
     return _page("bank_b.html")
-
-
-@app.get("/hacker", response_class=HTMLResponse)
-@app.get("/attack", response_class=HTMLResponse)
-def hacker_page() -> str:
-    return _page("hacker.html")
 
 
 # --------------------------------------------------------------------------
@@ -350,33 +350,6 @@ async def create_offer(request: Request) -> dict:
 async def create_transfer(request: Request) -> dict:
     _require(request, "bank-a")
     return _guard(service.create_transfer, await _json_body(request))
-
-
-@app.get("/api/network/capture")
-def network_capture(request: Request) -> dict:
-    """Attacker-tool feed: observable wire metadata only (no account needed)."""
-    _rate_limit(request, "capture", limit=180)
-    service.note_tester_activity(request.client.host if request.client else "unknown",
-                                 "network_capture")
-    return service.network_capture()
-
-
-@app.post("/api/tamper/{scenario}")
-async def tamper(scenario: str, request: Request) -> dict:
-    # External-attacker simulation: unauthenticated by design, rate-limited.
-    _rate_limit(request, "attack", limit=60)
-    service.note_tester_activity(request.client.host if request.client else "unknown",
-                                 f"tamper:{scenario}")
-    return _guard(service.run_tamper, scenario)
-
-
-@app.post("/api/attack/{scenario}")
-async def attack(scenario: str, request: Request) -> dict:
-    # External-attacker simulation: unauthenticated by design, rate-limited.
-    _rate_limit(request, "attack", limit=60)
-    service.note_tester_activity(request.client.host if request.client else "unknown",
-                                 f"attack:{scenario}")
-    return _guard(service.run_attack, scenario)
 
 
 @app.post("/api/reset")
