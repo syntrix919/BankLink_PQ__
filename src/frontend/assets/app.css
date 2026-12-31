@@ -109,3 +109,5 @@ input:focus,textarea:focus,select:focus{border-color:var(--brand2);outline:none;
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
 }
+.topbar-right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pill.demo{background:var(--muted-bg);color:var(--secondary);border:1px solid var(--border);font-size:11px;letter-spacing:.05em}
