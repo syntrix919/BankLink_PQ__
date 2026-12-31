@@ -68,7 +68,10 @@ def verify_spki_pin(public_key, expected_pin: str) -> bool:
     expected = (expected_pin or "").strip().lower()
     if not expected:
         return False
-    return _hmac.compare_digest(spki_sha256_pin(public_key), expected)
+    return _hmac.compare_digest(
+        spki_sha256_pin(public_key).encode("utf-8"),
+        expected.encode("utf-8"),
+    )
 
 
 def fingerprint(raw_pub: bytes, kind: str) -> str:
@@ -142,8 +145,7 @@ def verify_signature(public_key, obj: Any, signature_b64: str) -> bool:
 
 
 def load_x25519_pub(raw_b64: str):
-    raw = b64d(raw_b64)
-    return X25519PrivateKey.from_public_bytes(raw) if False else _x25519_pub_from_raw(raw)
+    return _x25519_pub_from_raw(b64d(raw_b64))
 
 
 def _x25519_pub_from_raw(raw: bytes):
@@ -156,22 +158,21 @@ def _x25519_pub_from_raw(raw: bytes):
 
 def hybrid_encrypt(
     *,
-    sender_x25519_priv: X25519PrivateKey,
+    sender_x25519_priv: X25519PrivateKey | None = None,
     receiver: InstitutionKeys,
     header: dict[str, Any],
     plaintext_canonical: bytes,
 ) -> tuple[dict[str, Any], str]:
     """Encrypt `plaintext_canonical` for `receiver`.
 
-    Returns (envelope_header_with_kem_fields, ciphertext_b64).
-    AAD = canonical(header_without_kem_fields)? No: to bind everything, the
-    caller finalises the header first, then we derive the key and encrypt
-    with AAD = canonical(header). KEM fields are added to a copy used as AAD,
-    and the receiver reconstructs the identical header from the envelope.
+    Generates a fresh ephemeral X25519 keypair per transfer when
+    `sender_x25519_priv` is omitted so the X25519 component provides forward
+    secrecy. Returns (envelope_header_with_kem_fields, ciphertext_b64).
     """
+    ephem_priv = sender_x25519_priv or X25519PrivateKey.generate()
     mlkem_ss, mlkem_ct = receiver.mlkem_pub.encapsulate()  # (ss[32], ct[1568])
-    x_ss = sender_x25519_priv.exchange(receiver.x25519_priv.public_key())
-    ephem_pub_raw = sender_x25519_priv.public_key().public_bytes(
+    x_ss = ephem_priv.exchange(receiver.x25519_priv.public_key())
+    ephem_pub_raw = ephem_priv.public_key().public_bytes(
         serialization.Encoding.Raw, serialization.PublicFormat.Raw
     )
     salt = os.urandom(32)

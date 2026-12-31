@@ -3,7 +3,7 @@
 Synthetic-data research PoC. No real banks, payments, customer data, production keys. Not FIPS-validated/certified.
 
 ## 1) Local dashboard demo (works as single-process simulation of Bank A + Bank B)
-Prereqs: Python 3.11+ / 3.12 recommended.
+Prereqs: Python 3.13+ (see `pyproject.toml`).
 ```bash
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
@@ -12,10 +12,10 @@ pip install -r requirements.txt
 python scripts/crypto_capability_probe.py
 python run.py
 ```
-Open http://127.0.0.1:8000 (Security Monitor — judge screen) · /bank-a (Bank A sender) · /bank-b (Bank B receiver) · /attack (Attacker console)
+Open http://127.0.0.1:8000 (sign-in page) · after sign-in each role reaches only its own dashboard: `/bank-a` (Bank A sender) · `/bank-b` (Bank B receiver) · `/monitor` (Security Monitor). There is no `/attack` or `/hacker` page.
 - Probe SUCCESS = `"exact_profile_ready": true` (all ML-KEM-1024, ML-DSA-87, X25519, AES-256-GCM, HKDF-SHA-384, SHA-384, JCS probes true). If false, your cryptography/OpenSSL build lacks a primitive — record versions from the JSON output.
 - Demo flow in UI: Bank A edits/uploads a JSON file -> Send signed REQUEST -> Bank B (inbox) Verify & issue OFFER -> Bank A Encrypt & send TRANSFER -> Bank B decrypts live + signed RECEIPT. Security testing is external only (standalone External Security Tester from a separate machine; recorded by the Monitor) — there is no in-app Hacker/Tamper Lab.
-- Each URL is locked to its own dashboard (no tabs). Final demo setup is 3 laptops (next section): Laptop 1 = /bank-a, Laptop 2 = /bank-b, Laptop 3 = /attack + /monitor in two browser tabs. Root `/` is the Security Monitor judge screen. There is no separate overview screen.
+- Each URL is locked to its own dashboard. Root `/` is the sign-in page; after sign-in, each laptop reaches only its own dashboard (`/bank-a`, `/bank-b`, or `/monitor`). Security testing is done externally via `external_tester/banklink_tester.py`.
 - External testing: run `external_tester/banklink_tester.py` from a separate, allowlisted machine against staging (see EXTERNAL_TESTING_GUIDE.md). Tampered/expired tokens, wrong roles, replayed envelopes and forged signatures must all be rejected; metadata IS visible to a network observer — say so honestly; document content is the protected part.
 
 ## 2) Tests
@@ -30,9 +30,9 @@ Presenter laptop runs the server: `BANKLINK_HOST=0.0.0.0 python run.py` (Windows
 - **Laptop 1 — Bank A:** `http://<presenter-IP>:8000/bank-a` → login screen, **PIN 1111** → Bank A dashboard only: paste file content (Ctrl+V into the box) or upload a .json file → Send REQUEST → Encrypt & Send TRANSFER.
 - **Laptop 2 — Bank B:** `http://<presenter-IP>:8000/bank-b` → login screen, **PIN 2222** → Bank B dashboard only: Verify & issue OFFER, decrypted document + RECEIPT appear live.
 - **External tester machine:** any separate authorized machine running `external_tester/banklink_tester.py` (allowlist + explicit confirmation). Its header-marked requests appear in the Monitor External Security Testing section with their real source IP.
-- **Judge screen — Security Monitor:** `http://<presenter-IP>:8000/monitor` → login (**PIN 7777**) → "Did we catch the hacker?" verdict banner + stats + attack log + live activity, live. After a transfer from Laptop 1, attack from Laptop 3 and watch the monitor verdict stay green: HACKER CAUGHT & BLOCKED, data leaked 0 times.
-Each laptop opens its own separate website (bank_a.html / bank_b.html / monitor.html / hacker.html — literally no other role's UI in the page). Bank/monitor login is verified on the server (`POST /api/login`, 12-hour tokens persisted in `localStorage` so refresh/new tabs stay signed in until logout, per-role authorization, login rate-limit) — PINs overridable via `BANKLINK_BANK_A_PIN` / `BANKLINK_BANK_B_PIN` / `BANKLINK_MONITOR_PIN`. The hacker tool has no login (external attacker) but its capture/attack endpoints are rate-limited. Optional LAN TLS: `BANKLINK_SSL_CERTFILE` + `BANKLINK_SSL_KEYFILE`.
-- Judge screen: `http://<presenter-IP>:8000/monitor` (PIN 7777) on Laptop 3's second tab — includes the live transfer map (packet animates Bank A → Bank B; hacker grabs are shield-blocked on screen). Root `/` shows the same monitor.
+- **Judge screen — Security Monitor:** `http://<presenter-IP>:8000/monitor` → login (**PIN 7777**) → verdict banner + stats + live activity + External Security Testing evidence.
+Each laptop opens its own separate dashboard (`bank_a.html` / `bank_b.html` / `monitor.html` — literally no other role's UI in the page). Bank/monitor login is verified on the server (`POST /api/login`, 12-hour stateless HMAC tokens stored in an HttpOnly `bl_session` cookie for browsers or `X-Session-Token` for API clients, per-role authorization, login rate-limit) — PINs overridable via `BANKLINK_BANK_A_PIN` / `BANKLINK_BANK_B_PIN` / `BANKLINK_MONITOR_PIN`. Optional LAN TLS: `BANKLINK_SSL_CERTFILE` + `BANKLINK_SSL_KEYFILE`.
+- Judge screen: `http://<presenter-IP>:8000/monitor` (PIN 7777) — includes the live transfer map (packet animates Bank A → Bank B; respects `prefers-reduced-motion`). Root `/` shows the sign-in page.
 Dashboards poll `/api/state` every ~1.5s, so a step/attack on one laptop appears on the others within seconds. Logout button on each bank dashboard returns to its login screen.
 
 ## 4) Two-laptop real TLS transfer — Plan B status (roadmap, NOT implemented)

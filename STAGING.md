@@ -105,8 +105,8 @@ server-side with the tester's real source IP and appears in the Monitor
    “External Security Testing” section records each request with its real
    source IP, category, and result.
 7. Final report section (F) is read out: PASS rows cite recorded evidence;
-   OPEN rows (SPKI pinning, TLS enforcement by app, single-process custody)
-   are shown honestly as unresolved.
+   OPEN / verify-at-staging rows (SPKI pin verification at staging, TLS enforcement by app, single-process custody)
+   are shown honestly.
 
 ## 6. What a professional assessment still needs
 

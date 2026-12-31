@@ -12,7 +12,7 @@
 </style>
 </head>
 <body>
-<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/monitor">Monitor</a><a href="/bank-a">Bank A — Sender</a><a href="/bank-b" class="active">Bank B — Receiver</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
+<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/monitor" data-role-locked="monitor" title="Requires Monitor sign-in — logout first to switch accounts">Monitor</a><a href="/bank-a" data-role-locked="bank-a" title="Requires Bank A sign-in — logout first to switch accounts">Bank A — Sender</a><a href="/bank-b" class="active">Bank B — Receiver</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
 
 
 <header class="topbar">
@@ -24,13 +24,13 @@
         <p>Receiver — accept files from Bank A</p>
       </div>
     </div>
-    <span class="pill live" id="liveBadge" style="margin-left:auto" title="Connection to the BankLink-PQ server only — it does not mean the other bank is online"><span class="dot"></span>Connecting to server…</span>
+    <span class="pill live" id="liveBadge" title="Connection to the BankLink-PQ server only — it does not mean the other bank is online"><span class="dot"></span>Connecting to server…</span>
     <button class="btn grey small" onclick="logout()">↩ Logout</button>
   </div>
 </header>
 
 <div class="wrap">
-  <div class="result" id="mainResult"></div>
+  <div class="result" id="mainResult" role="status" aria-live="polite"></div>
   <section class="card">
     <div class="card-head">
       
@@ -52,6 +52,10 @@
 
 <script>
 let lastState=null;
+let lastInboxSig='';
+let lastDocSig='';
+let lastRcptSig='';
+const pendingOffers=new Set();
 
 function logout(){
   fetch('/api/logout',{method:'POST',credentials:'same-origin'}).finally(()=>{ location.href='/'; });
@@ -67,57 +71,113 @@ function errText(e){
   catch(_){ return e.message || String(e); }
 }
 async function api(path, opts={}){
-  const headers={'Content-Type':'application/json'};
-    const r=await fetch(path,{credentials:'same-origin',headers,...opts});
+  const method=(opts.method||'GET').toUpperCase();
+  const headers={...(method!=='GET'&&method!=='HEAD'?{'Content-Type':'application/json'}:{}),...(opts.headers||{})};
+  const r=await fetch(path,{credentials:'same-origin',...opts,headers});
+  if(r.status===401){
+    location.href='/';
+    const err=new Error('Session expired'); err.redirecting=true; throw err;
+  }
   const data=await r.json().catch(()=>({}));
-  if(r.status===401){ location.href='/'; }
   if(!r.ok){ const err=new Error(r.statusText); err.data=data; throw err; }
   return data;
 }
-async function createOffer(requestId){
+async function createOffer(requestId, btn){
+  if(pendingOffers.has(requestId)) return;
+  pendingOffers.add(requestId);
+  if(btn) btn.disabled=true;
   try{
     const off=await api('/api/offer',{method:'POST',body:JSON.stringify({request_id:requestId})});
     showResult('ok','✅ <b>Offer issued</b> — '+escapeHtml(off.offer_id)+' (one-use). Bank A can now send the file.');
+    lastInboxSig='';
     await refresh();
-  }catch(e){ showResult('err','❌ '+escapeHtml(errText(e))); }
+  }catch(e){
+    if(!e.redirecting) showResult('err','❌ '+escapeHtml(errText(e)));
+  }finally{
+    pendingOffers.delete(requestId);
+    if(btn) btn.disabled=false;
+  }
 }
+document.getElementById('inbox').addEventListener('click',(ev)=>{
+  const btn=ev.target.closest('button[data-request-id]');
+  if(btn) createOffer(btn.dataset.requestId, btn);
+});
 function render(state){
   lastState=state;
   const reqs=state.requests||[], offs=state.offers||[], txs=state.transfers||[];
-  const inbox=document.getElementById('inbox');
-  if(!reqs.length){
-    inbox.innerHTML='<div class="empty">No requests yet — they appear here live from Bank A.</div>';
-  } else {
-    inbox.innerHTML=reqs.slice().reverse().map(r=>{
-      const used=offs.some(o=>o.request_id===r.request_id&&o.status!=='expired');
-      return '<div class="inbox-card">'
-        +'<b>'+escapeHtml(r.request_id)+'</b> <span style="color:#93a7c4">· '+escapeHtml(r.filename)+' · '+escapeHtml(r.purpose)+'</span><br>'
-        +'<code>ML-DSA-87 sig: '+escapeHtml(r.signature_b64_prefix||'')+'</code><br>'
-        +(used?'<span class="tag ok">offer issued ✓</span>':'<button class="btn green small" style="margin-top:10px" onclick="createOffer(\''+escapeHtml(r.request_id)+'\')">Verify &amp; issue offer</button>')
-        +'</div>';
-    }).join('');
+  const inboxSig=JSON.stringify({
+    r:reqs.map(r=>r.request_id),
+    o:offs.map(o=>[o.request_id,o.status]),
+    p:[...pendingOffers]
+  });
+  if(inboxSig!==lastInboxSig){
+    lastInboxSig=inboxSig;
+    const inbox=document.getElementById('inbox');
+    if(!reqs.length){
+      inbox.innerHTML='<div class="empty">No requests yet — they appear here live from Bank A.</div>';
+    } else {
+      inbox.innerHTML=reqs.slice().reverse().map(r=>{
+        const reqOffers=offs.filter(o=>o.request_id===r.request_id);
+        const pendingOffer=reqOffers.find(o=>o.status==='pending');
+        const usedOffer=reqOffers.find(o=>o.status==='used');
+        const expiredCount=reqOffers.filter(o=>o.status==='expired').length;
+        let action='';
+        if(usedOffer){
+          action='<span class="tag ok">offer used ✓</span>';
+        }else if(pendingOffer){
+          action='<span class="tag wait">offer pending</span>';
+        }else{
+          const isBusy=pendingOffers.has(r.request_id);
+          action=(expiredCount?'<span class="tag bad" style="margin-right:8px">previous offer expired</span>':'')
+            +'<button class="btn green small" style="margin-top:10px" data-request-id="'+escapeHtml(r.request_id)+'"'+(isBusy?' disabled':'')+'>Verify &amp; issue offer</button>';
+        }
+        return '<div class="inbox-card">'
+          +'<b>'+escapeHtml(r.request_id)+'</b> <span style="color:var(--secondary)">· '+escapeHtml(r.filename)+' · '+escapeHtml(r.purpose)+'</span><br>'
+          +'<code>ML-DSA-87 sig: '+escapeHtml(r.signature_b64_prefix||'')+'</code><br>'
+          +action
+          +'</div>';
+      }).join('');
+    }
   }
-  const latestTx=txs[0];
-  if(latestTx && latestTx.received_document){
-    document.getElementById('receivedDoc').textContent=JSON.stringify(latestTx.received_document,null,2);
-  } else {
-    document.getElementById('receivedDoc').textContent='// Nothing received yet';
+  const latestReceived=txs.find(t=>t.received_document);
+  const latestRejected=txs[0]&&txs[0].status==='rejected'?txs[0]:null;
+  const docSig=(latestReceived?latestReceived.transfer_id:'')+'|'+(latestRejected?latestRejected.transfer_id:'');
+  if(docSig!==lastDocSig){
+    lastDocSig=docSig;
+    const pre=document.getElementById('receivedDoc');
+    if(latestReceived){
+      pre.textContent=(latestRejected?'// Note: latest transfer '+latestRejected.transfer_id+' was rejected; showing last verified document below.\n':'')
+        +JSON.stringify(latestReceived.received_document,null,2);
+    }else if(latestRejected){
+      pre.textContent='// Latest transfer '+latestRejected.transfer_id+' was rejected during verification.';
+    }else{
+      pre.textContent='// Nothing received yet';
+    }
   }
   const rcpts=txs.filter(t=>t.receipt_id);
-  document.getElementById('myReceiptsB').innerHTML=rcpts.length?rcpts.map(t=>
-    '<div class="rowline"><span><code>'+escapeHtml(t.receipt_id)+'</code> · '+escapeHtml(t.filename||'')+'</span><span class="tag ok">RECEIPT ✓</span></div>'
-  ).join(''):'<div class="empty">No receipts yet.</div>';
+  const rcptSig=rcpts.map(t=>t.receipt_id).join(',');
+  if(rcptSig!==lastRcptSig){
+    lastRcptSig=rcptSig;
+    document.getElementById('myReceiptsB').innerHTML=rcpts.length?rcpts.map(t=>
+      '<div class="rowline"><span><code>'+escapeHtml(t.receipt_id)+'</code> · '+escapeHtml(t.filename||'')+'</span><span class="tag ok">RECEIPT ✓</span></div>'
+    ).join(''):'<div class="empty">No receipts yet.</div>';
+  }
 }
 async function refresh(){
   try{
-    render(await api('/api/state'));
+    const st=await api('/api/state');
+    render(st);
     document.getElementById('liveBadge').innerHTML='<span class="dot"></span>Server connected';
   }catch(e){
+    if(e.redirecting) return;
     document.getElementById('liveBadge').innerHTML='<span class="dot off"></span>Server unreachable — retrying…';
   }
 }
-refresh();
-setInterval(refresh,1500);
+async function pollLoop(){
+  await refresh();
+  setTimeout(pollLoop,1500);
+}
+pollLoop();
 </script>
 </body>
 </html>

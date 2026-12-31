@@ -11,10 +11,10 @@ services:
       dockerfile: staging/Dockerfile
     env_file: .env.staging
     environment:
-      # Strict mode: app refuses to start without env token secret + PINs.
+      # Strict mode: app refuses to start without env token secret + PINs
+      # (loaded from .env.staging via env_file above).
       BANKLINK_ENV: staging
       BANKLINK_AUDIT_LOG_PATH: /app/logs/audit.jsonl
-      BANKLINK_TOKEN_SECRET: "${BANKLINK_TOKEN_SECRET:?set BANKLINK_TOKEN_SECRET in .env.staging}"
     volumes:
       - ./logs:/app/logs   # persistent audit log (JSONL) survives restarts
     restart: unless-stopped

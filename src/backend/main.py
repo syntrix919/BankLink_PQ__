@@ -43,6 +43,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import time
@@ -86,9 +87,9 @@ ROLE_PINS = {
 # Login pages show an editable Username field prefilled with these values;
 # the server validates the submitted username against this mapping.
 ROLE_USERNAMES = {
-    "bank-a": _required_env("BANKLINK_BANK_A_USERNAME") or "bank-a",
-    "bank-b": _required_env("BANKLINK_BANK_B_USERNAME") or "bank-b",
-    "monitor": _required_env("BANKLINK_MONITOR_USERNAME") or "monitor",
+    "bank-a": os.environ.get("BANKLINK_BANK_A_USERNAME", "").strip() or "bank-a",
+    "bank-b": os.environ.get("BANKLINK_BANK_B_USERNAME", "").strip() or "bank-b",
+    "monitor": os.environ.get("BANKLINK_MONITOR_USERNAME", "").strip() or "monitor",
 }
 
 
@@ -195,22 +196,7 @@ def _gate(request: Request, role: str):
 MAX_BODY_BYTES = 1_000_000  # 1 MB
 
 
-@app.middleware("http")
-async def security_middleware(request: Request, call_next):
-    length = request.headers.get("content-length", "")
-    if length.isdigit() and int(length) > MAX_BODY_BYTES:
-        return JSONResponse(status_code=413,
-                            content={"detail": {"code": "payload_too_large",
-                                                "message": "Request body too large"}})
-    if request.headers.get("x-banklink-tester") == "1":
-        # The standalone External Security Tester marks its genuine requests
-        # with this header; record source IP + operation for the Monitor
-        # External Security Testing dashboard. Unmarked bank traffic is
-        # never labelled as tester activity.
-        service.note_tester_activity(
-            request.client.host if request.client else "unknown",
-            f"{request.method} {request.url.path}")
-    response = await call_next(request)
+def _apply_security_headers(request: Request, response: Response) -> Response:
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -229,12 +215,61 @@ async def security_middleware(request: Request, call_next):
     return response
 
 
+def _prune_login_failures(now: float) -> None:
+    """Drop stale IP entries so LOGIN_FAILURES stays bounded."""
+    stale = [
+        ip for ip, ts_list in LOGIN_FAILURES.items()
+        if not ts_list or now - ts_list[-1] >= LOGIN_WINDOW_SECONDS
+    ]
+    for ip in stale:
+        LOGIN_FAILURES.pop(ip, None)
+
+
+def _compare_text(a: str, b: str) -> bool:
+    """Constant-time UTF-8 safe comparison (hmac.compare_digest rejects non-ASCII str)."""
+    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    length = request.headers.get("content-length", "")
+    if length.isdigit() and int(length) > MAX_BODY_BYTES:
+        resp = JSONResponse(status_code=413,
+                            content={"detail": {"code": "payload_too_large",
+                                                "message": "Request body too large"}})
+        return _apply_security_headers(request, resp)
+    # Enforce body-size limit even for chunked requests without Content-Length.
+    if request.method in ("POST", "PUT", "PATCH") and not length.isdigit():
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > MAX_BODY_BYTES:
+                resp = JSONResponse(
+                    status_code=413,
+                    content={"detail": {"code": "payload_too_large",
+                                        "message": "Request body too large"}},
+                )
+                return _apply_security_headers(request, resp)
+        request._body = bytes(body)
+    if request.headers.get("x-banklink-tester") == "1":
+        # The standalone External Security Tester marks its genuine requests
+        # with this header; record source IP + operation for the Monitor
+        # External Security Testing dashboard. Unmarked bank traffic is
+        # never labelled as tester activity.
+        service.note_tester_activity(
+            request.client.host if request.client else "unknown",
+            f"{request.method} {request.url.path}")
+    response = await call_next(request)
+    return _apply_security_headers(request, response)
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    # Never leak stack traces / internals to clients.
-    return JSONResponse(status_code=500,
+    # Never leak stack traces / internals to clients, and keep security headers.
+    resp = JSONResponse(status_code=500,
                         content={"detail": {"code": "internal_error",
                                             "message": "Internal server error"}})
+    return _apply_security_headers(request, resp)
 
 
 # --------------------------------------------------------------------------
@@ -319,27 +354,40 @@ def bank_b_page(request: Request):
 async def login(request: Request) -> JSONResponse:
     ip = request.client.host if request.client else "unknown"
     now = time.time()
+    _prune_login_failures(now)
     failures = [t for t in LOGIN_FAILURES.get(ip, []) if now - t < LOGIN_WINDOW_SECONDS]
     LOGIN_FAILURES[ip] = failures
     if len(failures) >= LOGIN_MAX_FAILURES:
-        raise HTTPException(status_code=429,
-                            detail={"code": "rate_limited",
-                                    "message": "Too many failed login attempts — wait a minute"})
-    body = await _json_body(request)
+        retry_after = max(1, int(LOGIN_WINDOW_SECONDS - (now - failures[0])))
+        service.security_event("Login rate limited",
+                               f"Rate limit hit from {ip} — retry after {retry_after}s",
+                               source=ip, auth_result="FAILURE")
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "rate_limited",
+                    "message": "Too many failed login attempts — wait a minute"},
+            headers={"Retry-After": str(retry_after)},
+        )
+    body = await _json_body(request, required=True)
     role = body.get("role")
     pin = body.get("pin")
+    username_present = "username" in body
     username = body.get("username")
     expected = ROLE_PINS.get(role) if isinstance(role, str) else None
     expected_user = ROLE_USERNAMES.get(role) if isinstance(role, str) else None
     # Username is always sent by the login pages/External Tester and must
-    # match the role's account. (API clients that omit it keep working for
-    # backward compatibility, but a wrong username is rejected like a wrong PIN.)
-    user_ok = username is None or (isinstance(username, str)
-                                   and expected_user is not None
-                                   and hmac.compare_digest(
-                                       _normalize_username(username),
-                                       _normalize_username(expected_user)))
-    if expected is None or not user_ok or not isinstance(pin, str) or not hmac.compare_digest(pin, expected):
+    # match the role's account. Omitted username keeps backward compatibility
+    # for API clients, while explicit null/non-string/wrong username is rejected.
+    user_ok = (not username_present) or (
+        isinstance(username, str)
+        and expected_user is not None
+        and _compare_text(
+            _normalize_username(username),
+            _normalize_username(expected_user),
+        )
+    )
+    pin_ok = isinstance(pin, str) and expected is not None and _compare_text(pin, expected)
+    if expected is None or not user_ok or not pin_ok:
         failures.append(now)
         service.security_event("Failed login attempt",
                                f"Role '{role}' from {ip} — invalid credentials",
@@ -365,11 +413,16 @@ async def login(request: Request) -> JSONResponse:
 @app.post("/api/logout")
 async def logout(request: Request) -> JSONResponse:
     _require(request)
-    token = (request.headers.get("x-session-token", "")
-             or request.cookies.get("bl_session", ""))
-    REVOKED[token] = time.time() + SESSION_TTL_SECONDS
+    header_tok = request.headers.get("x-session-token", "")
+    cookie_tok = request.cookies.get("bl_session", "")
+    exp = time.time() + SESSION_TTL_SECONDS
+    if header_tok:
+        REVOKED[header_tok] = exp
+    if cookie_tok and (not header_tok or header_tok == cookie_tok):
+        REVOKED[cookie_tok] = exp
     resp = JSONResponse({"status": "logged_out"})
-    resp.delete_cookie("bl_session", path="/")
+    if cookie_tok and (not header_tok or header_tok == cookie_tok):
+        resp.delete_cookie("bl_session", path="/")
     return resp
 
 
@@ -403,16 +456,31 @@ def directory(request: Request) -> dict:
 
 @app.get("/api/state")
 def state(request: Request) -> dict:
-    _require(request)
-    return service.state()
+    role = _require(request)
+    # Only Bank B receives decrypted plaintext documents; Monitor and Bank A
+    # only see ciphertext metadata, hashes, and signatures.
+    return service.state(include_plaintext=(role == "bank-b"))
 
 
-async def _json_body(request: Request) -> dict:
-    try:
-        body = await request.json()
-    except Exception:
+async def _json_body(request: Request, *, required: bool = False) -> dict:
+    raw = await request.body()
+    if not raw or not raw.strip():
+        if required:
+            raise HTTPException(status_code=400,
+                                detail={"code": "invalid_json",
+                                        "message": "Request body must be a JSON object"})
         return {}
-    return body if isinstance(body, dict) else {}
+    try:
+        body = json.loads(raw)
+    except Exception:
+        raise HTTPException(status_code=400,
+                            detail={"code": "invalid_json",
+                                    "message": "Request body is not valid JSON"})
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400,
+                            detail={"code": "invalid_json",
+                                    "message": "Request body must be a JSON object"})
+    return body
 
 
 def _guard(fn, *args):

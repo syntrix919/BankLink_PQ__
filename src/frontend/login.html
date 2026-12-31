@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in — BankLink-PQ (demonstration system)</title>
 <meta name="description" content="BankLink-PQ demonstration sign-in. Synthetic demo data only — never enter real credentials.">
-<link rel="canonical" href="https://bank-link-pq.vercel.app/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23193B52'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='30' font-weight='bold' fill='white' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"BankLink-PQ","description":"Student demonstration prototype of post-quantum secure file transfer between two simulated banks. Synthetic data only; not affiliated with any real bank.","sameAs":["https://github.com/syntrix919/BankLink_PQ__"]}
@@ -63,32 +62,56 @@
 <script>
 const HOME={'bank-a':'/bank-a','bank-b':'/bank-b','monitor':'/monitor'};
 const DEFAULT_USER={'bank-a':'bank-a','bank-b':'bank-b','monitor':'monitor'};
+const DEFAULT_VALUES=new Set(Object.values(DEFAULT_USER));
 const roleSel=document.getElementById('role');
 const userEl=document.getElementById('username');
 const pinEl=document.getElementById('pin');
 const errEl=document.getElementById('loginError');
-roleSel.addEventListener('change',()=>{ userEl.value=DEFAULT_USER[roleSel.value]||''; pinEl.focus(); });
+const loginBtn=document.getElementById('loginBtn');
+let submitting=false;
+roleSel.addEventListener('change',()=>{
+  const cur=userEl.value.trim();
+  if(!cur || DEFAULT_VALUES.has(cur)){ userEl.value=DEFAULT_USER[roleSel.value]||''; }
+  pinEl.focus();
+});
 async function goIfSignedIn(){
   try{
     const r=await fetch('/api/session',{credentials:'same-origin'});
-    if(r.ok){ const d=await r.json(); location.href=HOME[d.role]||'/'; }
+    if(r.ok && !submitting){ const d=await r.json(); location.href=HOME[d.role]||'/'; }
   }catch(e){}
 }
 document.getElementById('loginForm').addEventListener('submit',async (ev)=>{
   ev.preventDefault();
+  if(submitting) return;
   errEl.style.display='none'; errEl.textContent='';
   const role=roleSel.value;
+  const username=userEl.value.trim();
+  const pin=pinEl.value.trim();
+  if(!username || !pin){
+    errEl.textContent='Please enter both your username and demo PIN.';
+    errEl.style.display='block';
+    (!username?userEl:pinEl).focus();
+    return;
+  }
+  submitting=true;
+  loginBtn.disabled=true;
+  const prevLabel=loginBtn.textContent;
+  loginBtn.textContent='Signing in…';
   try{
     const res=await fetch('/api/login',{method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({role:role,username:userEl.value.trim(),pin:pinEl.value.trim()})});
+      body:JSON.stringify({role:role,username:username,pin:pin})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok) throw new Error((data.detail&&data.detail.message)||'Sign-in failed');
-    location.href=HOME[role]||'/';
+    location.href=HOME[data.role]||HOME[role]||'/';
   }catch(e){
     errEl.textContent='Sign-in failed: '+e.message;
     errEl.style.display='block';
     pinEl.value=''; pinEl.focus();
+  }finally{
+    submitting=false;
+    loginBtn.disabled=false;
+    loginBtn.textContent=prevLabel;
   }
 });
 goIfSignedIn();

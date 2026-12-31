@@ -20,17 +20,17 @@ Source of truth: `src/backend/main.py` (`ROLE_PINS`, `ROLE_USERNAMES`).
 |---|---|---|---|---|
 | Bank A | `bank-a` | `1111` | Sender (REQUEST + TRANSFER) | `/bank-a` |
 | Bank B | `bank-b` | `2222` | Receiver (OFFER) | `/bank-b` |
-| Monitor | `monitor` | `7777` | Judge screen (RESET, view state) | `/monitor` (chooser page at `/` links to it) |
+| Monitor | `monitor` | `7777` | Judge screen (RESET, view state) | `/monitor` (sign in at `/`) |
 
 ### Accounts that do **not** exist (verified in code)
 - **No administrator account.** There is no admin role anywhere in the code.
 - **No separate Security Dashboard login.** The "External Security Testing"
   evidence section lives **inside the Monitor page** — you view it after
   logging in as `monitor`.
-- **No hacker/attacker bank account and no in-app lab.** There is no Security Testing page (`/hacker`)
-  has **no login at all** (by design — an external attacker has no account).
-  Attacks from outside arrive as unauthenticated or wrongly-authenticated
-  API requests, which is exactly how a real external attacker appears.
+- **No hacker/attacker bank account and no in-app lab.** There is no `/hacker`
+  or `/attack` page; external attacks arrive as unauthenticated or
+  wrongly-authenticated API requests, which is exactly how a real external
+  attacker appears.
 - **No production accounts.** Production = whatever secure values your team
   sets in environment variables (below). There are no built-in production
   credentials, and no private keys/tokens are listed here (never share those).
@@ -132,8 +132,8 @@ F: final assessment. Audit file evidence: `grep <ip> staging/logs/audit.jsonl`.
 | 3 | Unauthorized API access (`missing_authentication`) | State without token | `401` | Tester; Monitor B/C | 401 |
 | 4 | Invalid authentication (`invalid_authentication`) | Wrong PIN | `401` | Tester; Monitor B | 401 |
 | 5 | Invalid sender identity (`unauthorized_sender_role`) | Bank B token tries to send a REQUEST | `403` | Tester; Monitor B | 403 (role matrix) |
-| 6 | Modified transaction payload | Tampered ciphertext/header in a captured envelope | Unit test `test_receiver_pipeline_rejects_tampered_envelopes` — real receiver rejects with `bad_signature`; at staging, replay the tampering through the receiver pipeline via the External Tester | Rejected at ML-DSA-87 verify |
-| 7 | Invalid digital signature | Garbage/untrusted-key signature on envelope | Same unit test: `bad_signature` (untrusted-key signatures rejected at ML-DSA-87 verify) | pytest output; Monitor security events | Rejected |
+| 6 | Modified transaction payload | Tampered ciphertext/header in a captured envelope | Receiver pipeline `_bank_b_verify_decrypt` verifies ML-DSA-87 over the envelope before decryption and rejects tampering with `bad_signature` (no raw-envelope injection API exists by design) | Rejected at ML-DSA-87 verify |
+| 7 | Invalid digital signature | Garbage/untrusted-key signature on envelope | `_bank_b_verify_decrypt` rejects with `bad_signature` | Monitor security events | Rejected |
 | 8 | Replayed transaction (`duplicate_transaction_offer_reuse`) | Reuse the one-time OFFER to send twice | 2nd send `400 offer_used` | Tester; Monitor C | 400 offer_used |
 | 9 | Duplicate transaction | Same as #8 (duplicate submission) | `400 offer_used` | Tester; Monitor C | 400 |
 | 10 | Incorrect Bank B public-key pin (`bank_b_spki_pin_published` + optional misprovision demo) | Server publishes Bank B ML-KEM SPKI pin (SHA-256 DER, 64 hex); a mismatched expected pin fails transfers closed | Pin present; with env pin deliberately wrong (`BANKLINK_EXPECTED_BANK_B_MLKEM_SPKI_PIN=00…00`, restart staging) a transfer is rejected `400 spki_pin_mismatch` and logged — then remove the env var and restart | Tester; Monitor B/F (SPKI row) | Pin published **and** mismatch rejected/recorded |
@@ -174,9 +174,8 @@ control — the tester and unit tests check the specific codes above.
 
 1. **Server laptop:** start app (LAN: `BANKLINK_HOST=0.0.0.0 python run.py`;
    staging: `cd staging && docker compose up -d`).
-2. **Server laptop browser:** open the chooser page (`/`), click **Open** on
-   Security Monitor, then sign in there as `monitor`/`7777`. Leave it open —
-   this is the judges' evidence screen.
+2. **Server laptop browser:** open `/` and sign in as `monitor`/`7777` to reach
+   Security Monitor. Leave it open — this is the judges' evidence screen.
 3. **Bank A laptop/screen:** login `bank-a`/`1111`, send REQUEST.
 4. **Bank B screen:** login `bank-b`/`2222`, issue OFFER.
 5. **Bank A:** send the encrypted file → receipt. Say: "Normal banking works."
@@ -198,7 +197,7 @@ control — the tester and unit tests check the specific codes above.
 - TLS is terminated at nginx/Vercel, not enforced by the app itself.
 - Bank A/B keys live in one process (demo hosting); split custody is future work.
 - Banking state is in-memory (keys/offers reset on restart); audit log persists as JSONL.
-- Any valid token can read `/api/state` (demo design) — don't demo real data.
+- `/api/state` hides decrypted `received_document` plaintext from `bank-a` and `monitor` (only `bank-b` receives it); metadata (sender, filename, sizes, hashes) remains visible to authenticated roles.
 - Metadata (sender, filename, sizes, hashes) remains observable on the wire.
 - No raw-envelope injection endpoint exists (by design): payload/signature/
   ciphertext tamper rejection is proven by unit tests, not by external injection.

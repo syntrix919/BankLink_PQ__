@@ -30,7 +30,7 @@ verified byte-equal to the public repository's main branch.
       (automated test: test_signin_page_identifies_as_demo_and_loads_nothing_external)
 - [x] No downloads, installers, or "install software" prompts anywhere
 - [x] No redirects to third parties; only fixed same-origin paths
-- [x] No obfuscated code; all JS is inline, readable, and syntax-checked in CI tests
+- [x] No obfuscated code; all JS is inline, readable, and verified with `node --check`
 - [x] Dependencies pinned exactly; pip-audit shows zero vulnerabilities
       in shipped packages (cryptography, fastapi, uvicorn, httpx, rfc8785)
 - [x] Security headers: CSP (default-src 'self'), X-Content-Type-Options,

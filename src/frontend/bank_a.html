@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/monitor">Monitor</a><a href="/bank-a" class="active">Bank A — Sender</a><a href="/bank-b">Bank B — Receiver</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
+<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/monitor" data-role-locked="monitor" title="Requires Monitor sign-in — logout first to switch accounts">Monitor</a><a href="/bank-a" class="active">Bank A — Sender</a><a href="/bank-b" data-role-locked="bank-b" title="Requires Bank B sign-in — logout first to switch accounts">Bank B — Receiver</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
 
 
 <header class="topbar">
@@ -26,13 +26,13 @@
         <p>Sender — send reconciliation files to Bank B</p>
       </div>
     </div>
-    <span class="pill live" id="liveBadge" style="margin-left:auto" title="Connection to the BankLink-PQ server only — it does not mean the other bank is online"><span class="dot"></span>Connecting to server…</span>
+    <span class="pill live" id="liveBadge" title="Connection to the BankLink-PQ server only — it does not mean the other bank is online"><span class="dot"></span>Connecting to server…</span>
     <button class="btn grey small" onclick="logout()">↩ Logout</button>
   </div>
 </header>
 
 <div class="wrap">
-  <div class="result" id="mainResult"></div>
+  <div class="result" id="mainResult" role="status" aria-live="polite"></div>
   <section class="card">
     <div class="card-head">
       
@@ -44,11 +44,15 @@
     <label for="purpose">Purpose</label>
     <input type="text" id="purpose" value="reconciliation-exchange">
     <label for="doc">Paste your file content here (Ctrl+V) — reconciliation JSON</label>
-    <textarea id="doc" spellcheck="false"></textarea>
+    <textarea id="doc" rows="10" spellcheck="false"></textarea>
     <div class="filebox">
       <label for="fileInput">…or upload a .json file</label>
       <input type="file" id="fileInput" accept=".json,application/json,text/plain">
-      <div id="fileName" style="margin-top:6px"></div>
+      <div id="fileName" class="hint" style="margin-top:6px">Active filename: reconciliation.json</div>
+    </div>
+    <div id="offerPickerWrap" style="display:none;margin-top:12px">
+      <label for="offerSelect">Offer to fulfill</label>
+      <select id="offerSelect"></select>
     </div>
     <div class="rowbtns">
       <button class="btn" id="btnRequest" onclick="sendRequest()">Send request</button>
@@ -78,18 +82,40 @@ const DEFAULT_DOC = {
 document.getElementById('doc').value = JSON.stringify(DEFAULT_DOC, null, 2);
 let currentFilename = 'reconciliation.json';
 let lastState = null;
+let lastTransfersSig = '';
+let selectedOfferId = '';
+let reqInFlight = false;
+let txInFlight = false;
+let pollTimer = null;
 
 function logout(){
   fetch('/api/logout',{method:'POST',credentials:'same-origin'}).finally(()=>{ location.href='/'; });
 }
 
+document.getElementById('doc').addEventListener('input', ()=>{
+  const fi=document.getElementById('fileInput');
+  if(fi.value){ fi.value=''; }
+});
+
 document.getElementById('fileInput').addEventListener('change', async (e)=>{
   const f=e.target.files[0]; if(!f) return;
-  currentFilename=f.name;
-  document.getElementById('fileName').textContent=''+f.name+' ('+f.size+' bytes)';
-  document.getElementById('doc').value=await f.text();
-  showResult('ok','File loaded: <b>'+escapeHtml(f.name)+'</b> — now send the request.');
+  if(f.size > 256000){
+    showResult('err','❌ File exceeds the 256 KB limit ('+f.size+' bytes).');
+    e.target.value='';
+    return;
+  }
+  try{
+    const text=await f.text();
+    currentFilename=f.name;
+    document.getElementById('fileName').textContent='Active filename: '+f.name+' ('+f.size+' bytes)';
+    document.getElementById('doc').value=text;
+    showResult('ok','File loaded: <b>'+escapeHtml(f.name)+'</b> — now send the request.');
+  }catch(err){
+    showResult('err','❌ Could not read file: '+escapeHtml(err.message||String(err)));
+  }
 });
+
+document.getElementById('offerSelect').addEventListener('change',(e)=>{ selectedOfferId=e.target.value; });
 
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function showResult(kind,html){
@@ -101,61 +127,131 @@ function errText(e){
   catch(_){ return e.message || String(e); }
 }
 async function api(path, opts={}){
-  const headers={'Content-Type':'application/json'};
-    const r=await fetch(path,{credentials:'same-origin',headers,...opts});
+  const method=(opts.method||'GET').toUpperCase();
+  const headers={...(method!=='GET'&&method!=='HEAD'?{'Content-Type':'application/json'}:{}),...(opts.headers||{})};
+  const r=await fetch(path,{credentials:'same-origin',...opts,headers});
+  if(r.status===401){
+    location.href='/';
+    const err=new Error('Session expired'); err.redirecting=true; throw err;
+  }
   const data=await r.json().catch(()=>({}));
-  if(r.status===401){ location.href='/'; }
   if(!r.ok){ const err=new Error(r.statusText); err.data=data; throw err; }
   return data;
 }
+function fmtTime(iso){
+  const d=new Date(iso);
+  return isNaN(d.getTime())?iso:d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+function getPendingOffers(state){
+  return (state?.offers||[]).filter(o=>o.status==='pending'&&Date.parse(o.expires_at)>Date.now());
+}
 async function sendRequest(){
+  if(reqInFlight) return;
+  const btn=document.getElementById('btnRequest');
+  let doc;
   try{
-    const doc=JSON.parse(document.getElementById('doc').value);
+    doc=JSON.parse(document.getElementById('doc').value);
+  }catch(_){
+    showResult('err','❌ Document is not valid JSON.');
+    return;
+  }
+  if(!doc || typeof doc!=='object' || Array.isArray(doc)){
+    showResult('err','❌ Document must be a JSON object.');
+    return;
+  }
+  reqInFlight=true; btn.disabled=true;
+  try{
     const req=await api('/api/request',{method:'POST',body:JSON.stringify({
       purpose:document.getElementById('purpose').value.trim()||'reconciliation-exchange',
-      document_type:doc.document_type||'reconciliation_json',
+      document_type:(typeof doc.document_type==='string'&&doc.document_type.trim())||'reconciliation_json',
       filename:currentFilename})});
     showResult('ok','✅ <b>Request sent</b> — '+escapeHtml(req.request_id)+'. Bank B can now issue the offer.');
     await refresh();
-  }catch(e){ showResult('err','❌ '+(e instanceof SyntaxError?'Document is not valid JSON.':escapeHtml(errText(e)))); }
+  }catch(e){
+    if(!e.redirecting) showResult('err','❌ '+escapeHtml(errText(e)));
+  }finally{
+    reqInFlight=false; btn.disabled=false;
+  }
 }
 async function sendTransfer(){
+  if(txInFlight) return;
+  const pendingList=getPendingOffers(lastState);
+  const chosen=pendingList.find(o=>o.offer_id===selectedOfferId)||pendingList[pendingList.length-1];
+  if(!chosen){ showResult('err','❌ No valid offer yet. Bank B must issue one first.'); return; }
+  const docText=document.getElementById('doc').value;
+  if(new TextEncoder().encode(docText).length > 256000){
+    showResult('err','❌ Document exceeds the 256 KB limit.');
+    return;
+  }
+  const btn=document.getElementById('btnTransfer');
+  txInFlight=true; btn.disabled=true;
   try{
-    const pending=(lastState?.offers||[]).find(o=>o.status==='pending'&&Date.parse(o.expires_at)>Date.now());
-    if(!pending){ showResult('err','❌ No offer yet. Bank B must issue one first.'); return; }
     const res=await api('/api/transfer',{method:'POST',body:JSON.stringify({
-      offer_id:pending.offer_id,
-      document_text:document.getElementById('doc').value,
+      offer_id:chosen.offer_id,
+      document_text:docText,
       filename:currentFilename})});
     showResult('ok','✅ <b>File received &amp; verified by Bank B</b> — '+escapeHtml(res.transfer_id)+
       '<br>Signed receipt '+escapeHtml(res.receipt.receipt_id)+' received.');
+    selectedOfferId='';
     await refresh();
-  }catch(e){ showResult('err','❌ '+escapeHtml(errText(e))); }
+  }catch(e){
+    if(!e.redirecting) showResult('err','❌ '+escapeHtml(errText(e)));
+  }finally{
+    txInFlight=false;
+    render(lastState||{offers:[],transfers:[]});
+  }
 }
 function render(state){
   lastState=state;
-  const offs=state.offers||[], txs=state.transfers||[];
-  const pending=offs.find(o=>o.status==='pending'&&Date.parse(o.expires_at)>Date.now());
-  document.getElementById('btnTransfer').disabled=!pending;
-  document.getElementById('bankAHint').textContent=pending
-    ? 'Offer received — you can send the encrypted file now (expires '+pending.expires_at+').'
+  const txs=state.transfers||[];
+  const pendingList=getPendingOffers(state);
+  const pickerWrap=document.getElementById('offerPickerWrap');
+  const sel=document.getElementById('offerSelect');
+  if(pendingList.length>1){
+    pickerWrap.style.display='block';
+    const sig=pendingList.map(o=>o.offer_id).join(',');
+    if(sel.dataset.sig!==sig){
+      sel.innerHTML=pendingList.slice().reverse().map(o=>
+        '<option value="'+escapeHtml(o.offer_id)+'">'+escapeHtml(o.offer_id)+' ('+escapeHtml(o.purpose)+' · expires '+escapeHtml(fmtTime(o.expires_at))+')</option>'
+      ).join('');
+      sel.dataset.sig=sig;
+    }
+    if(pendingList.some(o=>o.offer_id===selectedOfferId)) sel.value=selectedOfferId;
+    else selectedOfferId=sel.value;
+  }else{
+    pickerWrap.style.display='none';
+    selectedOfferId=pendingList[0]?pendingList[0].offer_id:'';
+  }
+  const activeOffer=pendingList.find(o=>o.offer_id===selectedOfferId)||pendingList[0];
+  document.getElementById('btnTransfer').disabled=txInFlight||!activeOffer;
+  document.getElementById('bankAHint').textContent=activeOffer
+    ? 'Offer received — you can send the encrypted file now (expires at '+fmtTime(activeOffer.expires_at)+').'
     : 'Send a request first — Bank B replies with an offer, then sending unlocks.';
-  const el=document.getElementById('myTransfersA');
-  el.innerHTML=txs.length?txs.map(t=>
-    '<div class="rowline"><span><b>'+escapeHtml(t.filename||'')+'</b> · '+escapeHtml(t.transfer_id)+'</span>'
-    +'<span class="tag '+(t.status==='received'?'ok':t.status==='rejected'?'bad':'wait')+'">'+escapeHtml(t.status)+'</span></div>'
-  ).join(''):'<div class="empty">Nothing sent yet.</div>';
+  const txSig=txs.map(t=>t.transfer_id+':'+t.status+':'+(t.filename||'')).join('|');
+  if(txSig!==lastTransfersSig){
+    lastTransfersSig=txSig;
+    const el=document.getElementById('myTransfersA');
+    el.innerHTML=txs.length?txs.map(t=>
+      '<div class="rowline"><span><b>'+escapeHtml(t.filename||'')+'</b> · '+escapeHtml(t.transfer_id)+'</span>'
+      +'<span class="tag '+(t.status==='received'?'ok':t.status==='rejected'?'bad':'wait')+'">'+escapeHtml(t.status)+'</span></div>'
+    ).join(''):'<div class="empty">Nothing sent yet.</div>';
+  }
 }
 async function refresh(){
   try{
-    render(await api('/api/state'));
+    const st=await api('/api/state');
+    render(st);
     document.getElementById('liveBadge').innerHTML='<span class="dot"></span>Server connected';
   }catch(e){
+    if(e.redirecting) return;
     document.getElementById('liveBadge').innerHTML='<span class="dot off"></span>Server unreachable — retrying…';
   }
 }
-refresh();
-setInterval(refresh,1500);
+async function pollLoop(){
+  await refresh();
+  pollTimer=setTimeout(pollLoop,1500);
+}
+pollLoop();
 </script>
 </body>
 </html>

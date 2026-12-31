@@ -167,7 +167,7 @@ BankLink-PQ is a research and engineering proof of concept, not a production ban
 
 ## ▶️ Run the Prototype — Live Two-Dashboard Demo (Bank A ⇄ Bank B)
 
-Prerequisites: Python 3.11+ / 3.12 recommended.
+Prerequisites: Python 3.13+ (see `pyproject.toml`).
 
 1. `python -m venv .venv` then activate (`.venv\Scripts\Activate.ps1` on Windows, `source .venv/bin/activate` on macOS/Linux)
 2. `pip install -r requirements.txt`
@@ -178,7 +178,7 @@ Prerequisites: Python 3.11+ / 3.12 recommended.
    - **Laptop 2 — Bank B:** `http://<presenter-LAN-IP>:8000/bank-b` → login (**PIN 2222**) → Bank B dashboard only. Issue the OFFER, watch the decrypted document + RECEIPT arrive live.
    - **Security testing is external only:** there is no in-app hacking/tamper lab. Run the standalone `external_tester/banklink_tester.py` from a separate machine (see `STAGING.md` / `EXTERNAL_TESTING_GUIDE.md`); the Monitor records its genuine, header-marked requests with their real source IP.
    - **Judge screen — Security Monitor:** `http://<presenter-LAN-IP>:8000/monitor` → login (username `monitor`, PIN 7777) → live transfers, stats, security-event feed and External Security Testing evidence. Each laptop screen is locked to its own dashboard; logins are verified server-side with per-role tokens.
-   - **Root `/` and `/login`:** dashboard chooser page (no login there) — click **Open** on Bank A / Bank B / Monitor, then sign in with that dashboard's username + PIN. Each dashboard still enforces its own account server-side. Bank/monitor sign-ins persist on the laptop (12-hour tokens in `localStorage`) until logout.
+   - **Root `/` and `/login`:** sign-in page (role + username + demo PIN). No dashboard is served before sign-in; after sign-in each role can only reach its own dashboard via an HttpOnly `bl_session` cookie (12-hour HMAC-signed stateless token).
 6. Demo flow: Laptop 1 (Bank A login) pastes/uploads the file → **Send signed REQUEST** → Laptop 2 (Bank B login) **Verify & issue OFFER** → Laptop 1 **Encrypt & send TRANSFER** → Laptop 2 decrypts live + signed **RECEIPT**. Then, from a separate machine, run the External Security Tester: wrong PINs, unauthorized roles, tampered sessions, oversized/invalid input, duplicate-offer replay — all rejected and recorded by the Monitor, while legitimate transfers keep working.
 
 **External security testing (proof of in-transit protection):** there is deliberately no in-app attack simulator. Genuine testing is done from outside with `external_tester/banklink_tester.py` against an authorized staging deployment (allowlist + explicit confirmation required — see `EXTERNAL_TESTING_GUIDE.md`). It exercises real endpoints with real requests: tampered/expired tokens → 401/403, modified headers/ciphertext and forged signatures are rejected by receiver verification (ML-DSA-87 + AES-256-GCM tag), replayed envelopes are rejected (one-use offers), and every attempt is recorded by the Security Monitor with its real source. Honest limit: metadata (sender, filename, size, hash) is visible to a network observer — the *document content* is what stays protected.

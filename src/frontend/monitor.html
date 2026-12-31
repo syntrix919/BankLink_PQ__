@@ -23,7 +23,7 @@
   .viz-node b{display:block;font-size:12.5px;color:var(--text)}
   .viz-node span{font-size:11px;color:var(--secondary)}
   .viz-line-ab{position:absolute;left:13%;top:36%;width:74%;border-top:2px dashed #9FB3C8}
-  .viz-packet{position:absolute;left:13%;top:36%;width:46px;height:46px;border-radius:50%;z-index:4;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;opacity:0;background:var(--brand2);color:#fff;border:1.5px solid var(--brand)}
+  .viz-packet{position:absolute;left:13%;top:36%;width:46px;height:46px;border-radius:50%;z-index:4;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;opacity:0;background:var(--brand2);color:#fff;border:1.5px solid var(--brand);will-change:transform,opacity}
   .feed{display:flex;flex-direction:column;gap:8px;max-height:480px;overflow:auto}
   .ev{background:#FAFBFC;border:1px solid var(--border);border-left:3px solid var(--brand2);border-radius:8px;padding:10px 14px}
   .ev small{display:block;color:var(--secondary);font-size:11.5px;margin-top:2px}
@@ -35,11 +35,12 @@
   th,td{border-bottom:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
   th{background:var(--muted-bg);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--secondary);font-weight:650}
   .terminal{background:#18232D;border:1px solid #18232D;border-radius:9px;padding:14px 16px;font-size:12px;white-space:pre-wrap;word-break:break-word;color:#DCE5EE;max-height:260px;overflow:auto}
+  .viz,.feed,.terminal{scrollbar-width:thin;scrollbar-color:#B9C6D2 var(--muted-bg)}
   ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-track{background:var(--muted-bg)}::-webkit-scrollbar-thumb{background:#B9C6D2;border-radius:5px}
 </style>
 </head>
 <body>
-<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/monitor" class="active">Monitor</a><a href="/bank-a">Bank A — Sender</a><a href="/bank-b">Bank B — Receiver</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
+<aside class="sidebar"><div class="side-brand"><b>BankLink-PQ</b><span>Banking security operations</span></div><nav><a href="/monitor" class="active">Monitor</a><a href="/bank-a" data-role-locked="bank-a" title="Requires Bank A sign-in — logout first to switch accounts">Bank A — Sender</a><a href="/bank-b" data-role-locked="bank-b" title="Requires Bank B sign-in — logout first to switch accounts">Bank B — Receiver</a></nav><div class="side-foot">Synthetic demo environment<br>Post-quantum transaction security</div></aside>
 
 
 <header class="topbar">
@@ -61,7 +62,7 @@
 </header>
 
 <div class="wrap">
-  <div class="result" id="mainResult"></div>
+  <div class="result" id="mainResult" role="status" aria-live="polite"></div>
 
   <section class="card" id="monitorCard">
     <div class="card-head">
@@ -77,7 +78,7 @@
       <div class="viz-node viz-b"><div class="viz-icon">B</div><b>Bank B</b><span>receiver</span></div>
       <div class="viz-packet" id="vizPacket">PQ</div>
     </div>
-    <p class="hint" id="vizStatus" style="text-align:center">Transfer activity: Bank A ⇄ Bank B — encrypted and signed end-to-end.</p>
+    <p class="hint" id="vizStatus" aria-live="polite" style="text-align:center">Transfer activity: Bank A ⇄ Bank B — encrypted and signed end-to-end.</p>
     <div class="verdict v-wait" id="verdictBanner">No recorded attack attempts yet.</div>
     <div class="stats">
       <div class="stat"><b id="statTransfers">0</b><span>Transfers watched</span></div>
@@ -99,7 +100,7 @@
     <button class="btn grey small" onclick="resetDemo()">⟲ Reset demo — fresh keys</button>
   </section>
 
-  <section class="card" id="extTestCard" style="border-color:#14532d">
+  <section class="card" id="extTestCard" style="border-color:var(--success)">
     <div class="card-head">
       
       <div>
@@ -150,6 +151,9 @@
 
 <script>
 
+let lastRenderSig='';
+let probeLoaded=false;
+
 function logout(){
   fetch('/api/logout',{method:'POST',credentials:'same-origin'}).finally(()=>{ location.href='/'; });
 }
@@ -164,54 +168,89 @@ function errText(e){
   catch(_){ return e.message || String(e); }
 }
 async function api(path, opts={}){
-  const headers={'Content-Type':'application/json'};
-    const r=await fetch(path,{credentials:'same-origin',headers,...opts});
+  const method=(opts.method||'GET').toUpperCase();
+  const headers={...(method!=='GET'&&method!=='HEAD'?{'Content-Type':'application/json'}:{}),...(opts.headers||{})};
+  const r=await fetch(path,{credentials:'same-origin',...opts,headers});
+  if(r.status===401){
+    location.href='/';
+    const err=new Error('Session expired'); err.redirecting=true; throw err;
+  }
   const data=await r.json().catch(()=>({}));
-  if(r.status===401){ location.href='/'; }
   if(!r.ok){ const err=new Error(r.statusText); err.data=data; throw err; }
   return data;
 }
 async function resetDemo(){
+  if(!window.confirm('Reset the demo? This clears all requests, offers, transfers, and events, and generates fresh keys.')) return;
   try{
     await api('/api/reset',{method:'POST'});
+    vizState.tx=null;
+    vizState.startedAt=null;
+    lastRenderSig='';
     showResult('ok','⟲ Demo reset — fresh keys generated.');
-  }catch(e){ showResult('err','❌ '+escapeHtml(errText(e))); }
+  }catch(e){ if(!e.redirecting) showResult('err','❌ '+escapeHtml(errText(e))); }
   await refresh();
 }
 
 /* ---------- live transfer map animation ---------- */
-const vizState={tx:undefined, atk:undefined, busy:false};
+const vizState={tx:undefined, startedAt:null, busy:false};
 const _wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+const _reducedMotion=()=>window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const VIZ_IDLE='Transfer activity: Bank A ⇄ Bank B — encrypted and signed end-to-end.';
 async function vizTransfer(tx){
   if(vizState.busy) return; vizState.busy=true;
-  const p=document.getElementById('vizPacket'), s=document.getElementById('vizStatus');
-  if(!p||!s){ vizState.busy=false; return; }
+  const p=document.getElementById('vizPacket'), s=document.getElementById('vizStatus'), viz=document.getElementById('viz');
+  if(!p||!s||!viz){ vizState.busy=false; return; }
   p.textContent='PQ';
-  s.textContent=''+(tx.filename||'document')+' encrypted — travelling Bank A → Bank B…';
-  try{
-    await p.animate([
-      {left:'13%',top:'36%',opacity:1},
-      {left:'50%',top:'36%',opacity:1,offset:.55},
-      {left:'87%',top:'36%',opacity:1}
-    ],{duration:1900,easing:'ease-in-out',fill:'forwards'}).finished;
-  }catch(e){}
+  s.textContent=(tx.filename||'document')+' encrypted — travelling Bank A → Bank B…';
+  if(!_reducedMotion()){
+    const travelPx=Math.round(viz.clientWidth*0.74);
+    try{
+      await p.animate([
+        {transform:'translate(-50%,-50%) translateX(0px)',opacity:1},
+        {transform:'translate(-50%,-50%) translateX('+Math.round(travelPx*0.5)+'px)',opacity:1,offset:.55},
+        {transform:'translate(-50%,-50%) translateX('+travelPx+'px)',opacity:1}
+      ],{duration:1900,easing:'ease-in-out',fill:'forwards'}).finished;
+    }catch(e){}
+  }
   s.textContent='✓ Bank B received it — signed receipt issued';
-  const bIcon=document.querySelector('.viz-b .viz-icon');
-  if(bIcon) bIcon.animate([{transform:'scale(1)'},{transform:'scale(1.25)'},{transform:'scale(1)'}],{duration:500,iterations:2});
-  await _wait(900);
-  try{ await p.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'}).finished; }catch(e){}
+  if(!_reducedMotion()){
+    const bIcon=document.querySelector('.viz-b .viz-icon');
+    if(bIcon) bIcon.animate([{transform:'scale(1)'},{transform:'scale(1.25)'},{transform:'scale(1)'}],{duration:500,iterations:2});
+  }
+  await _wait(_reducedMotion()?400:900);
+  if(!_reducedMotion()){
+    try{ await p.animate([{opacity:1},{opacity:0}],{duration:400,fill:'forwards'}).finished; }catch(e){}
+  }
+  p.style.opacity='0';
+  p.style.transform='translate(-50%,-50%)';
   s.textContent=VIZ_IDLE;
   vizState.busy=false;
 }
 function vizTick(state){
+  if(vizState.startedAt && state.started_at && state.started_at!==vizState.startedAt){
+    vizState.tx=null;
+  }
+  vizState.startedAt=state.started_at||vizState.startedAt;
   const topTx=(state.transfers||[])[0];
   if(vizState.tx===undefined){ vizState.tx = topTx ? topTx.transfer_id : null; }
   else if(topTx && topTx.transfer_id!==vizState.tx){ vizState.tx=topTx.transfer_id; vizTransfer(topTx); }
 }
 
 function render(state){
+  const sig=JSON.stringify({
+    sa:state.started_at,
+    as:state.attack_summary,
+    sc:state.security_counts,
+    ev:(state.events||[]).map(e=>e.seq),
+    tx:(state.transfers||[]).map(t=>t.transfer_id+':'+t.status+':'+(t.receipt_id||'')),
+    ex:(state.external_testing||{}).tester_requests
+  });
+  vizTick(state);
+  if(sig===lastRenderSig) return;
+  lastRenderSig=sig;
+
   const sum = state.attack_summary || {transfers:0, attempts:0, blocked:0, leaked:0};
+  const sec = state.security_counts || {failed_logins:0, rate_limits:0, rejected_transfers:0};
   const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
   set('statTransfers', sum.transfers);
   set('statAttempts', sum.attempts);
@@ -251,7 +290,7 @@ function render(state){
   const hist=document.getElementById('history');
   if(!txs.length){ hist.innerHTML='<div class="empty">No transfers yet.</div>'; }
   else{
-    hist.innerHTML='<div style="overflow:auto"><table><tr><th>Transfer</th><th>Status</th><th>File</th><th>Sizes</th><th>Document SHA-384</th><th>On the wire</th></tr>'
+    hist.innerHTML='<div style="overflow:auto"><table><thead><tr><th scope="col">Transfer</th><th scope="col">Status</th><th scope="col">File</th><th scope="col">Sizes</th><th scope="col">Document SHA-384</th><th scope="col">On the wire</th></tr></thead><tbody>'
       + txs.map(t=>'<tr><td><code>'+escapeHtml(t.transfer_id)+'</code></td>'
         +'<td><span class="tag '+(t.status==='received'?'ok':t.status==='rejected'?'bad':'wait')+'">'+escapeHtml(t.status)+'</span>'
         +(t.receipt_id?'<br><code>'+escapeHtml(t.receipt_id)+'</code>':'')+'</td>'
@@ -259,24 +298,24 @@ function render(state){
         +'<td>plain '+t.plaintext_len+' B<br>cipher '+t.ciphertext_len+' B</td>'
         +'<td><code>'+escapeHtml((t.document_sha384||'').slice(0,24))+'…</code></td>'
         +'<td><code>ct: '+escapeHtml(t.ciphertext_b64_prefix||'')+'</code><br><code>sig: '+escapeHtml(t.signature_b64_prefix||'')+'</code></td></tr>'
-      ).join('')+'</table></div>';
+      ).join('')+'</tbody></table></div>';
   }
-  vizTick(state);
-  renderExt(state);
+  renderExt(state, sec);
 }
-function renderExt(state){
+function renderExt(state, sec){
   const el=id=>document.getElementById(id);
   if(!el('extStatus')) return;
   const ext=state.external_testing||{tester_requests:0,tester_sources:[],tester_last_seen:null,tester_actions:[]};
   const sum=state.attack_summary||{attempts:0,blocked:0,leaked:0,transfers:0};
+  const counts=sec||{failed_logins:0,rate_limits:0,rejected_transfers:0};
   const evs=state.events||[];
-  const failedLoginN=evs.filter(e=>e.title==='Failed login attempt').length;
-  const rejectedN=sum.blocked;
+  const failedLoginN=counts.failed_logins;
+  const rejectedN=sum.blocked+counts.rejected_transfers;
   const receivedN=(state.transfers||[]).filter(t=>t.status==='received').length;
   // A · status — only facts from this server
   el('extStatus').innerHTML='<div class="rowline"><span>Environment identifier (server)</span><span class="tag ok">'+escapeHtml(state.environment||'development')+'</span></div>'
     +'<div class="rowline"><span>Environment serving this page</span><span class="tag ok">'+escapeHtml(location.protocol)+'//'+escapeHtml(location.host)+'</span></div>'
-    +'<div class="rowline"><span>HTTPS status / TLS version</span><span class="tag">'+(location.protocol==='https:'?'HTTPS (TLS terminated at proxy — staging nginx: TLS 1.3 only)':'NOT HTTPS — loopback/LAN demo only')+'</span></div>'
+    +'<div class="rowline"><span>HTTPS status / TLS version</span><span class="tag">'+(location.protocol==='https:'?'HTTPS (TLS terminated at reverse proxy / host)':'NOT HTTPS — loopback/LAN demo only')+'</span></div>'
     +'<div class="rowline"><span>Service started (this instance)</span><span class="tag">'+escapeHtml(state.started_at||'—')+'</span></div>'
     +'<div class="rowline"><span>External tester requests received (X-BankLink-Tester marked)</span><span class="tag '+(ext.tester_requests?'ok':'wait')+'">'+ext.tester_requests+'</span></div>'
     +'<div class="rowline"><span>Tester source IPs seen</span><span class="tag">'+(ext.tester_sources.length?ext.tester_sources.map(escapeHtml).join(', '):'none yet')+'</span></div>'
@@ -285,32 +324,33 @@ function renderExt(state){
   // B · security events table (server events + tester requests, newest first)
   const rows=[];
   (ext.tester_actions||[]).forEach(a=>rows.push({ts:a.ts,cat:'EXTERNAL request',src:a.source,ev:a.action,res:'recorded'}));
-  evs.filter(e=>['security','attack','rejected'].includes(e.kind)).forEach(e=>rows.push({ts:e.ts,cat:'server event ('+e.kind+')',src:'this server',ev:e.title,res:/blocked|failed|rate limit/i.test(e.title+' '+e.detail)?'REJECTED / logged':'logged'}));
-  rows.sort((a,b)=>a.ts<b.ts?1:-1);
-  el('extEvents').innerHTML=rows.length?'<div style="overflow:auto"><table><tr><th>Timestamp</th><th>Category</th><th>Source</th><th>Event</th><th>Result</th></tr>'
-    +rows.slice(0,15).map(r=>'<tr><td><code>'+escapeHtml(r.ts)+'</code></td><td>'+escapeHtml(r.cat)+'</td><td><code>'+escapeHtml(r.src)+'</code></td><td>'+escapeHtml(r.ev)+'</td><td>'+escapeHtml(r.res)+'</td></tr>').join('')+'</table></div>'
+  evs.filter(e=>['security','attack','rejected'].includes(e.kind)).forEach(e=>rows.push({ts:e.ts,cat:'server event ('+e.kind+')',src:'this server',ev:e.title,res:/blocked|failed|rate limit|rejected/i.test(e.title+' '+e.detail)?'REJECTED / logged':'logged'}));
+  rows.sort((a,b)=>(a.ts<b.ts?1:a.ts>b.ts?-1:0));
+  el('extEvents').innerHTML=rows.length?'<div style="overflow:auto"><table><thead><tr><th scope="col">Timestamp</th><th scope="col">Category</th><th scope="col">Source</th><th scope="col">Event</th><th scope="col">Result</th></tr></thead><tbody>'
+    +rows.slice(0,15).map(r=>'<tr><td><code>'+escapeHtml(r.ts)+'</code></td><td>'+escapeHtml(r.cat)+'</td><td><code>'+escapeHtml(r.src)+'</code></td><td>'+escapeHtml(r.ev)+'</td><td>'+escapeHtml(r.res)+'</td></tr>').join('')+'</tbody></table></div>'
     :'<div class="empty">No security events recorded yet.</div>';
-  // C · defensive results — counts of real records only
+  // D · defensive results — counts of real records only (lifetime totals from server)
   el('extResults').innerHTML='<div class="stats">'
     +'<div class="stat"><b>'+sum.attempts+'</b><span>Recorded attack attempts</span></div>'
     +'<div class="stat"><b>'+rejectedN+'</b><span>Rejected / blocked</span></div>'
     +'<div class="stat"><b>'+receivedN+'</b><span>Successful valid transfers</span></div>'
     +'<div class="stat"><b>'+sum.leaked+'</b><span>Failed controls (data leaked)</span></div>'
     +'<div class="stat"><b>'+failedLoginN+'</b><span>Failed login attempts logged</span></div></div>';
-  // C · authentication test results derived from server records
-  const compOf=d=>/SPKI pin/.test(d)?'Bank B SPKI pin verification':/authentication tag|decrypt|InvalidTag/i.test(d)?'AES-256-GCM tag':/signature/i.test(d)?'ML-DSA-87 verify':/canonical/i.test(d)?'RFC 8785 canonical check':/expired/i.test(d)?'expiry check':/already processed|replay/i.test(d)?'replay / one-use check':'receiver pipeline';
+  // C · authentication & defence test results derived from server records
   const labRows=[];
-  evs.filter(e=>e.title==='Failed login attempt').forEach(e=>labRows.push({ts:e.ts,name:'invalid-authentication',src:'recorded login attempt',exp:'REJECTED (401)',act:'REJECTED',comp:'PIN verification + rate limiting',pass:true,ev:e.detail||''}));
-  labRows.sort((a,b)=>a.ts<b.ts?1:-1);
-  el('extLab').innerHTML=labRows.length?'<div style="overflow:auto"><table><tr><th>Timestamp</th><th>Test</th><th>Source</th><th>Expected</th><th>Actual</th><th>HTTP</th><th>Verification component</th><th>Result</th><th>Evidence</th></tr>'
-    +labRows.slice(0,20).map(r=>'<tr><td><code>'+escapeHtml(r.ts)+'</code></td><td>'+escapeHtml(r.name)+'</td><td>'+escapeHtml(r.src)+'</td><td>'+escapeHtml(r.exp)+'</td><td>'+escapeHtml(r.act)+'</td><td>'+'401'+'</td><td>'+escapeHtml(r.comp)+'</td><td><span class="tag '+(r.pass?'ok':'bad')+'">'+(r.pass?'PASS':'FAIL')+'</span></td><td>'+escapeHtml(r.ev)+'</td></tr>').join('')+'</table></div>'
+  evs.filter(e=>e.title==='Failed login attempt').forEach(e=>labRows.push({ts:e.ts,name:'invalid-authentication',src:'recorded login attempt',exp:'REJECTED (401)',act:'REJECTED',http:'401',comp:'PIN / username verification',pass:true,ev:e.detail||''}));
+  evs.filter(e=>e.title==='Login rate limited').forEach(e=>labRows.push({ts:e.ts,name:'login-rate-limit',src:'recorded login attempt',exp:'REJECTED (429)',act:'REJECTED',http:'429',comp:'Per-IP rate limiter',pass:true,ev:e.detail||''}));
+  evs.filter(e=>e.kind==='rejected').forEach(e=>labRows.push({ts:e.ts,name:'transfer-verification',src:'receiver pipeline',exp:'REJECTED',act:'REJECTED',http:'400',comp:/SPKI pin/.test(e.title+' '+e.detail)?'Bank B SPKI pin check':/decrypt/i.test(e.detail)?'AES-256-GCM tag':/signature/i.test(e.detail)?'ML-DSA-87 verify':/canonical/i.test(e.detail)?'RFC 8785 canonical check':'receiver pipeline',pass:true,ev:e.detail||''}));
+  labRows.sort((a,b)=>(a.ts<b.ts?1:a.ts>b.ts?-1:0));
+  el('extLab').innerHTML=labRows.length?'<div style="overflow:auto"><table><thead><tr><th scope="col">Timestamp</th><th scope="col">Test</th><th scope="col">Source</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">HTTP</th><th scope="col">Verification component</th><th scope="col">Result</th><th scope="col">Evidence</th></tr></thead><tbody>'
+    +labRows.slice(0,20).map(r=>'<tr><td><code>'+escapeHtml(r.ts)+'</code></td><td>'+escapeHtml(r.name)+'</td><td>'+escapeHtml(r.src)+'</td><td>'+escapeHtml(r.exp)+'</td><td>'+escapeHtml(r.act)+'</td><td>'+escapeHtml(r.http)+'</td><td>'+escapeHtml(r.comp)+'</td><td><span class="tag '+(r.pass?'ok':'bad')+'">'+(r.pass?'PASS':'FAIL')+'</span></td><td>'+escapeHtml(r.ev)+'</td></tr>').join('')+'</tbody></table></div>'
     :'<div class="empty">No test results recorded yet — run the External Security Tester against this deployment.</div>';
   // E · evidence — literal recent log lines
   const lines=[];
   (ext.tester_actions||[]).slice(0,8).forEach(a=>lines.push(a.ts+'  EXTERNAL-TESTER  '+a.source+'  '+a.action));
   evs.slice(0,12).forEach(e=>lines.push(e.ts+'  ['+e.kind+']  '+e.title+(e.detail?' — '+e.detail:'')));
   el('extEvidence').textContent=lines.length?lines.join('\n'):'// No evidence recorded yet — events appear here as they happen.';
-  // E · final report — rows derived from records above + labelled known gaps
+  // F · final report — rows derived from records above + labelled known gaps
   const rep=[];
   const failed=(state.attack_log||[]).filter(a=>a.leaked||!(a.blocked||a.protected));
   if(sum.leaked>0||failed.length) failed.forEach(a=>rep.push({v:'Attack not blocked / data leaked: '+a.attack,sev:'HIGH',ev:'#'+a.seq+' '+a.ts+' — '+a.detail,imp:'Document content may have been exposed',rem:'Investigate receiver pipeline; retest required',rt:'FAILED'}));
@@ -318,31 +358,39 @@ function renderExt(state){
   rep.push({v:'Bank B SPKI pinning — IMPLEMENTED in transfer path',sev:'— (verify at staging)',ev:'create_transfer verifies Bank B ML-KEM SPKI (SHA-256 of DER) vs expected pin before encrypting; wrong/missing-pin rejection is verified from the External Security Tester at staging. Expected pin via BANKLINK_EXPECTED_BANK_B_MLKEM_SPKI_PIN or pinned at instance start.',imp:'Wrong/missing pin fails closed (spki_pin_mismatch / spki_pin_missing)',rem:'At staging provisioning set the env pin from /api/directory spki_sha256_pin and retest from the External Tester',rt:'verify at staging'});
   rep.push({v:'TLS is deployment-dependent (not enforced by app)',sev:'MEDIUM',ev:'run.py serves HTTPS only with BANKLINK_SSL_CERTFILE/KEYFILE; Vercel/staging proxy must terminate TLS',imp:'Plain HTTP on LAN exposes ciphertext+metadata and stolen tokens',rem:'Serve only via HTTPS staging (staging/nginx.conf) with valid certs',rt:'OPEN — verify at staging'});
   rep.push({v:'Single-process key custody (demo hosting)',sev:'MEDIUM',ev:'Bank A and Bank B keys coexist in one server process; separation is by API role/UI',imp:'Process compromise exposes both banks’ keys',rem:'Split services/hosts with separate key custody before any real use',rt:'OPEN — known demo limitation'});
-  el('extReport').innerHTML='<div style="overflow:auto"><table><tr><th>Vulnerability / finding</th><th>Severity</th><th>Evidence</th><th>Impact</th><th>Remediation</th><th>Retest</th></tr>'
-    +rep.map(r=>'<tr><td>'+escapeHtml(r.v)+'</td><td>'+escapeHtml(r.sev)+'</td><td>'+escapeHtml(r.ev)+'</td><td>'+escapeHtml(r.imp)+'</td><td>'+escapeHtml(r.rem)+'</td><td>'+escapeHtml(r.rt)+'</td></tr>').join('')+'</table></div>'
-    +'<p class="hint">Rows 2–4 are known gaps from code inspection (labelled OPEN, not test results). Re-run tests after any fix and this table must be regenerated from fresh records.</p>';
+  el('extReport').innerHTML='<div style="overflow:auto"><table><thead><tr><th scope="col">Vulnerability / finding</th><th scope="col">Severity</th><th scope="col">Evidence</th><th scope="col">Impact</th><th scope="col">Remediation</th><th scope="col">Retest</th></tr></thead><tbody>'
+    +rep.map(r=>'<tr><td>'+escapeHtml(r.v)+'</td><td>'+escapeHtml(r.sev)+'</td><td>'+escapeHtml(r.ev)+'</td><td>'+escapeHtml(r.imp)+'</td><td>'+escapeHtml(r.rem)+'</td><td>'+escapeHtml(r.rt)+'</td></tr>').join('')+'</tbody></table></div>'
+    +'<p class="hint">Rows marked “OPEN” or “verify at staging” are known code-inspection items rather than test results. Re-run tests after any fix and regenerate this table from fresh records.</p>';
 }
 async function refresh(){
   try{
     render(await api('/api/state'));
     document.getElementById('liveBadge').innerHTML='<span class="dot"></span>Server connected';
+    if(!probeLoaded) loadProbe();
   }catch(e){
+    if(e.redirecting) return;
     document.getElementById('liveBadge').innerHTML='<span class="dot off"></span>Server unreachable — retrying…';
   }
 }
 async function loadProbe(){
   try{
     const r=await fetch('/api/probe');
+    if(!r.ok) throw new Error('HTTP '+r.status);
     const p=await r.json();
     const b=document.getElementById('probeBadge');
     b.textContent = p.exact_profile_ready ? '✓ exact_profile_ready' : '⚠ crypto probe: NOT ready';
     b.className = 'pill '+(p.exact_profile_ready?'ok':'bad');
+    probeLoaded=true;
   }catch(e){
     document.getElementById('probeBadge').textContent='probe unavailable';
   }
 }
-refresh(); loadProbe();
-setInterval(refresh,1500);
+async function pollLoop(){
+  await refresh();
+  setTimeout(pollLoop,1500);
+}
+loadProbe();
+pollLoop();
 </script>
 </body>
 </html>

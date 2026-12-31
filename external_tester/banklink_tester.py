@@ -124,6 +124,9 @@ def main() -> int:
     ap.add_argument("--bank-a-pin", default=os.environ.get("BANKLINK_TESTER_BANK_A_PIN", "1111"))
     ap.add_argument("--bank-b-pin", default=os.environ.get("BANKLINK_TESTER_BANK_B_PIN", "2222"))
     ap.add_argument("--monitor-pin", default=os.environ.get("BANKLINK_TESTER_MONITOR_PIN", "7777"))
+    ap.add_argument("--bank-a-username", default=os.environ.get("BANKLINK_TESTER_BANK_A_USERNAME", "bank-a"))
+    ap.add_argument("--bank-b-username", default=os.environ.get("BANKLINK_TESTER_BANK_B_USERNAME", "bank-b"))
+    ap.add_argument("--monitor-username", default=os.environ.get("BANKLINK_TESTER_MONITOR_USERNAME", "monitor"))
     ap.add_argument("--skip-flow", action="store_true",
                     help="Skip tests that need a legitimate synthetic transfer.")
     ap.add_argument("--report", default="banklink_tester_report.json")
@@ -180,9 +183,9 @@ def main() -> int:
     # 4 · Authentication controls
     code, _ = c.request("GET", "/api/state")
     record("missing_authentication", "401", "401" if code == 401 else str(code), code, code == 401)
-    code, data = c.request("POST", "/api/login", {"role": "bank-a", "pin": "0000-wrong"})
+    code, data = c.request("POST", "/api/login", {"role": "bank-a", "username": args.bank_a_username, "pin": "0000-wrong"})
     record("invalid_authentication", "401", str(data.get("detail")), code, code == 401)
-    code, data = c.request("POST", "/api/login", {"role": "hacker", "pin": "1111"})
+    code, data = c.request("POST", "/api/login", {"role": "hacker", "username": "hacker", "pin": "1111"})
     record("invalid_role_login", "401 (no hacker role exists)", str(data.get("detail")), code, code == 401)
     code, _ = c.request("GET", "/api/state", headers={"X-Session-Token": "deadbeef.invalidsignature"})
     record("tampered/expired_session_token", "401", "401" if code == 401 else str(code), code, code == 401)
@@ -190,14 +193,14 @@ def main() -> int:
     record("malformed_session_token", "401", "401" if code == 401 else str(code), code, code == 401)
 
     # 5 · Authorization: bank-b must not create requests; monitor must not offer
-    _, tok_b, _ = login(c, "bank-b", args.bank_b_pin)
+    _, tok_b, _ = login(c, "bank-b", args.bank_b_pin, args.bank_b_username)
     if tok_b:
         code, data = c.request("POST", "/api/request", {"purpose": "x"},
                                {"X-Session-Token": tok_b})
         record("unauthorized_sender_role", "403 (bank-b cannot send)", str(code), code, code == 403)
     else:
         record("unauthorized_sender_role", "403", "bank-b login failed (staging PIN?)", None, None)
-    _, tok_m, _ = login(c, "monitor", args.monitor_pin)
+    _, tok_m, _ = login(c, "monitor", args.monitor_pin, args.monitor_username)
     if tok_m:
         code, _ = c.request("POST", "/api/offer", {"request_id": "req-x"},
                             {"X-Session-Token": tok_m})
@@ -218,7 +221,7 @@ def main() -> int:
     record("invalid_request_format", "4xx (no 500 leak)", str(code), code, 400 <= code < 500)
 
     # 7 · SPKI pin exposure via authenticated directory
-    _, tok_a, _ = login(c, "bank-a", args.bank_a_pin)
+    _, tok_a, _ = login(c, "bank-a", args.bank_a_pin, args.bank_a_username)
     if tok_a:
         code, data = c.request("GET", "/api/directory", headers={"X-Session-Token": tok_a})
         pin = (((data.get("banks") or [{}, {}])[1].get("ml_kem") or {}).get("spki_sha256_pin") or "")
