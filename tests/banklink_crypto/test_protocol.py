@@ -590,4 +590,25 @@ def test_signin_page_identifies_as_demo_and_loads_nothing_external():
         _hdr(c, role)
         pages.append(c.get(path).text)
     for page in pages:
-        assert not re.search(r'(src|href)\s*=\s*"https?://', page)
+        # No third-party loads ever; plain anchor links (e.g. to the
+        # project's own public source repo) are fine and prove provenance.
+        assert not re.search(r'<script[^>]+src\s*=\s*"https?://', page)
+        assert not re.search(r'<link[^>]+href\s*=\s*"https?://', page)
+        assert not re.search(r'<img[^>]+src\s*=\s*"https?://', page)
+        assert not re.search(r'<iframe', page)
+
+
+def test_signin_page_carries_provenance_signals():
+    """Anti-impersonation provenance (Safe Browsing false-positive
+    mitigation): the sign-in page must carry structured identity data, an
+    explicit not-a-real-bank statement, a Demo PIN label, and a link to
+    the public source repo; /.well-known/security.txt must be served."""
+    client = TestClient(app)
+    landing = client.get("/").text
+    assert 'application/ld+json' in landing
+    assert 'github.com/syntrix919/BankLink_PQ__' in landing
+    assert 'not affiliated with any real bank' in landing
+    assert '<label for="pin">Demo PIN</label>' in landing
+    sec = client.get("/.well-known/security.txt")
+    assert sec.status_code == 200
+    assert "BankLink-PQ" in sec.text and "Expires:" in sec.text

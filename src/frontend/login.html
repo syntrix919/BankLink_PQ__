@@ -6,6 +6,9 @@
 <title>Sign in — BankLink-PQ (demonstration system)</title>
 <meta name="description" content="BankLink-PQ demonstration sign-in. Synthetic demo data only — never enter real credentials.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23193B52'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='30' font-weight='bold' fill='white' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"BankLink-PQ","description":"Student demonstration prototype of post-quantum secure file transfer between two simulated banks. Synthetic data only; not affiliated with any real bank.","sameAs":["https://github.com/syntrix919/BankLink_PQ__"]}
+</script>
 <link rel="stylesheet" href="/assets/app.css">
 <style>
   .signin-wrap{max-width:430px;margin:8vh auto 40px;padding:0 16px}
@@ -24,6 +27,7 @@
   <div class="wordmark">
     <div class="name">BankLink-PQ</div>
     <div class="tagline">Post-quantum secure file transfer between banks</div>
+    <div class="tagline" style="font-size:12px;margin-top:2px">Student demonstration prototype — not affiliated with any real bank</div>
   </div>
 
   <section class="card signin-card" aria-labelledby="signinTitle">
@@ -42,7 +46,7 @@
       <label for="username">Username</label>
       <input type="text" id="username" name="username" value="bank-a" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username">
 
-      <label for="pin">PIN</label>
+      <label for="pin">Demo PIN</label>
       <input type="password" id="pin" name="pin" inputmode="numeric" autocomplete="current-password" placeholder="Enter PIN">
 
       <p id="loginError" class="result err" role="alert" style="display:none;margin-top:14px"></p>
@@ -50,7 +54,8 @@
       <button type="submit" class="btn green" id="loginBtn">Sign in</button>
     </form>
 
-    <p class="signin-note">Synthetic demonstration environment — no real banking connections or customer data.<br>Security testing of this deployment is external only, using the standalone External Security Tester.</p>
+    <p class="signin-note">Synthetic demonstration environment — no real banking connections or customer data.<br>Security testing of this deployment is external only, using the standalone External Security Tester.<br>
+    Open-source demonstration project — source code: <a href="https://github.com/syntrix919/BankLink_PQ__" rel="noopener">github.com/syntrix919/BankLink_PQ__</a></p>
   </section>
 </div>
 

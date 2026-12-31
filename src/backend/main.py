@@ -243,6 +243,17 @@ def _page(filename: str) -> str:
         return "<h1>BankLink-PQ</h1><p>Page missing.</p>"
 
 
+@app.get("/.well-known/security.txt")
+def security_txt() -> Response:
+    """RFC 9116 security contact file — a legitimate-operator signal."""
+    return Response(media_type="text/plain", content=(
+        "Contact: https://github.com/syntrix919/BankLink_PQ__/issues\n"
+        "Project: BankLink-PQ — student demonstration prototype "
+        "(synthetic data only, not a real bank)\n"
+        "Preferred-Languages: en\n"
+        "Expires: 2027-12-31T00:00:00Z\n"))
+
+
 @app.get("/assets/app.css")
 def app_css() -> Response:
     try:
